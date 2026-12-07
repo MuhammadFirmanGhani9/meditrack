@@ -979,10 +979,10 @@ class _TambahJadwalObatPageState extends State<TambahJadwalObatPage> {
   }
 
   // ---------------------------------------------------
-  // SIMPAN JADWAL OBAT
+  // SIMPAN JADWAL OBAT (PERBAIKAN: pakai async & await)
   // ---------------------------------------------------
 
-  void _saveSchedule() {
+  Future<void> _saveSchedule() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
@@ -998,14 +998,17 @@ class _TambahJadwalObatPageState extends State<TambahJadwalObatPage> {
         '${_selectedTime!.hour.toString().padLeft(2, '0')}:'
         '${_selectedTime!.minute.toString().padLeft(2, '0')}';
 
-    AppData.instance.addMedicineSchedule(
+    // Menunggu data benar-benar masuk ke database sebelum layar ditutup
+    await AppData.instance.addMedicineSchedule(
       medicineId: _selectedMedicineId!,
       time: time,
       dosage: _dosageController.text.trim(),
       date: _selectedDate!,
     );
 
-    Navigator.pop(context, true);
+    if (mounted) {
+      Navigator.pop(context, true);
+    }
   }
 
   // ---------------------------------------------------
@@ -1283,10 +1286,10 @@ class _TambahJadwalKontrolPageState extends State<TambahJadwalKontrolPage> {
   }
 
   // ---------------------------------------------------
-  // SIMPAN JADWAL KONTROL
+  // SIMPAN JADWAL KONTROL (PERBAIKAN: pakai async & await)
   // ---------------------------------------------------
 
-  void _saveAppointment() {
+  Future<void> _saveAppointment() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
@@ -1304,7 +1307,8 @@ class _TambahJadwalKontrolPageState extends State<TambahJadwalKontrolPage> {
         '${_selectedTime!.hour.toString().padLeft(2, '0')}:'
         '${_selectedTime!.minute.toString().padLeft(2, '0')}';
 
-    AppData.instance.addAppointment(
+    // Menunggu data benar-benar masuk ke database sebelum layar ditutup
+    await AppData.instance.addAppointment(
       doctor: _doctorController.text.trim(),
       hospital: _hospitalController.text.trim(),
       location: _locationController.text.trim(),
@@ -1313,7 +1317,9 @@ class _TambahJadwalKontrolPageState extends State<TambahJadwalKontrolPage> {
       note: _noteController.text.trim(),
     );
 
-    Navigator.pop(context);
+    if (mounted) {
+      Navigator.pop(context);
+    }
   }
 
   // ---------------------------------------------------

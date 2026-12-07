@@ -426,6 +426,7 @@ class _TambahObatPageState extends State<TambahObatPage> {
   final _minimumStockController = TextEditingController();
 
   String _selectedType = 'Tablet';
+  bool _isLoading = false; // <-- TAMBAHAN: State buat loading
 
   @override
   void dispose() {
@@ -553,7 +554,7 @@ class _TambahObatPageState extends State<TambahObatPage> {
               SizedBox(
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: _saveMedicine,
+                  onPressed: _isLoading ? null : _saveMedicine, // Handle loading
                   style: ElevatedButton.styleFrom(
                     backgroundColor: primaryColor,
                     elevation: 2,
@@ -561,14 +562,23 @@ class _TambahObatPageState extends State<TambahObatPage> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  child: const Text(
-                    'Simpan Obat',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                  child: _isLoading
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Text(
+                          'Simpan Obat',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                 ),
               ),
 
@@ -655,10 +665,10 @@ class _TambahObatPageState extends State<TambahObatPage> {
   }
 
   // ===================================================
-  // SIMPAN DATA OBAT
+  // SIMPAN DATA OBAT (PERBAIKAN: pakai async & await)
   // ===================================================
 
-  void _saveMedicine() {
+  Future<void> _saveMedicine() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
@@ -676,22 +686,45 @@ class _TambahObatPageState extends State<TambahObatPage> {
       return;
     }
 
-    AppData.instance.addMedicine(
-      name: _nameController.text.trim(),
-      type: _selectedType,
-      dosage: _dosageController.text.trim(),
-      usage: _usageController.text.trim(),
-      stock: stock,
-      minimumStock: minimumStock,
-    );
+    setState(() {
+      _isLoading = true;
+    });
 
-    Navigator.pop(context);
+    try {
+      // Menunggu proses insert ke Supabase selesai
+      await AppData.instance.addMedicine(
+        name: _nameController.text.trim(),
+        type: _selectedType,
+        dosage: _dosageController.text.trim(),
+        usage: _usageController.text.trim(),
+        stock: stock,
+        minimumStock: minimumStock,
+      );
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Obat berhasil ditambahkan.'),
-        backgroundColor: primaryColor,
-      ),
-    );
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Obat berhasil ditambahkan.'),
+            backgroundColor: primaryColor,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menyimpan obat: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 }

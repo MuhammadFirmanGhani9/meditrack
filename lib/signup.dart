@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'user_role.dart';
 import 'signin.dart';
 
@@ -15,10 +16,11 @@ class _SignUpPageState extends State<SignUpPage> {
   final Color primaryColor = const Color(0xFF1E9E8E);
   final _formKey = GlobalKey<FormState>();
 
-  // Controller untuk mengambil input
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  
+  bool _isLoading = false; 
 
   @override
   void dispose() {
@@ -26,6 +28,78 @@ class _SignUpPageState extends State<SignUpPage> {
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleSignUp() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      // 1. Proses Sign Up ke Supabase Auth
+      // Data 'name' dan 'role' akan ditangkap oleh Trigger handle_new_user() di database Anda
+      final response = await Supabase.instance.client.auth.signUp(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+        data: {
+          'name': _nameController.text.trim(),
+          'role': widget.userRole.value, // Memastikan formatnya 'care_recipient' atau 'caregiver'
+        },
+      );
+
+      // 2. Cek apakah user berhasil dibuat
+      if (response.user != null) {
+        
+        // Opsional: Kita bisa cek sebentar apakah profil benar-benar sudah masuk ke tabel profiles
+        // Ini untuk memastikan trigger database berjalan sukses
+        try {
+          await Supabase.instance.client
+              .from('profiles')
+              .select('id')
+              .eq('id', response.user!.id)
+              .maybeSingle();
+        } catch (e) {
+          debugPrint('Peringatan: Profil mungkin belum selesai dibuat oleh trigger. $e');
+        }
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Pendaftaran berhasil! Silakan masuk.'),
+              backgroundColor: Colors.green,
+            ),
+          );
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => SignInPage(userRole: widget.userRole),
+            ),
+          );
+        }
+      }
+    } on AuthException catch (e) {
+      // Menangkap error dari Supabase (misal: email sudah terdaftar, password lemah)
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: Colors.red),
+        );
+      }
+    } catch (e) {
+      // Menangkap error tak terduga
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Terjadi kesalahan: $e'), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -47,11 +121,8 @@ class _SignUpPageState extends State<SignUpPage> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Logo / Ilustrasi kecil di atas
                   Icon(Icons.person_add_alt_1_rounded, size: 80, color: primaryColor),
                   const SizedBox(height: 24),
-
-                  // Judul
                   const Text(
                     'Buat Akun Baru',
                     textAlign: TextAlign.center,
@@ -62,8 +133,6 @@ class _SignUpPageState extends State<SignUpPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-
-                  // Badge Role
                   Center(
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -90,8 +159,6 @@ class _SignUpPageState extends State<SignUpPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-
-                  // Deskripsi sesuai role
                   Text(
                     widget.userRole == UserRole.careRecipient
                         ? 'Daftar untuk mulai memantau jadwal obat Anda'
@@ -100,8 +167,6 @@ class _SignUpPageState extends State<SignUpPage> {
                     style: TextStyle(fontSize: 14, color: Colors.grey[600]),
                   ),
                   const SizedBox(height: 32),
-
-                  // Input Nama Lengkap
                   _buildTextField(
                     controller: _nameController,
                     label: 'Nama Lengkap',
@@ -109,8 +174,6 @@ class _SignUpPageState extends State<SignUpPage> {
                     icon: Icons.person_outline,
                   ),
                   const SizedBox(height: 16),
-
-                  // Input Email
                   _buildTextField(
                     controller: _emailController,
                     label: 'Email',
@@ -119,8 +182,6 @@ class _SignUpPageState extends State<SignUpPage> {
                     keyboardType: TextInputType.emailAddress,
                   ),
                   const SizedBox(height: 16),
-
-                  // Input Password
                   _buildTextField(
                     controller: _passwordController,
                     label: 'Password',
@@ -129,37 +190,31 @@ class _SignUpPageState extends State<SignUpPage> {
                     isPassword: true,
                   ),
                   const SizedBox(height: 32),
-
-                  // Tombol Daftar
                   SizedBox(
                     height: 50,
                     child: ElevatedButton(
-                      onPressed: () {
-                        if (_formKey.currentState!.validate()) {
-                          // TODO: Logika Autentikasi (Sign Up) dengan role
-                          debugPrint('Role: ${widget.userRole.displayName}');
-                          debugPrint('Nama: ${_nameController.text}');
-                          debugPrint('Email: ${_emailController.text}');
-                          debugPrint('Password: ${_passwordController.text}');
-
-                          // Sementara arahkan kembali ke Sign In jika berhasil
-                          // Navigator.pop(context);
-                        }
-                      },
+                      onPressed: _isLoading ? null : _handleSignUp,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: primaryColor,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
                         elevation: 0,
                       ),
-                      child: const Text(
-                        'Daftar',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
-                      ),
+                      child: _isLoading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Text(
+                              'Daftar',
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
+                            ),
                     ),
                   ),
                   const SizedBox(height: 24),
-
-                  // Teks Navigasi ke Sign In
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -189,7 +244,6 @@ class _SignUpPageState extends State<SignUpPage> {
     );
   }
 
-  // Widget Reusable untuk TextField
   Widget _buildTextField({
     required TextEditingController controller,
     required String label,

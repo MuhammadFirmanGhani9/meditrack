@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'database_service.dart';
 
 // =====================================================
 // MODEL DATA OBAT
 // =====================================================
-
 class Medicine {
   final int id;
   String name;
@@ -24,12 +25,39 @@ class Medicine {
     required this.minimumStock,
     this.isActive = true,
   });
+
+  // Konversi dari Supabase (JSON) ke Object Dart
+  factory Medicine.fromMap(Map<String, dynamic> map) {
+    return Medicine(
+      id: map['id'],
+      name: map['name'],
+      type: map['type'],
+      dosage: map['dosage'],
+      usage: map['usage'],
+      stock: map['stock'],
+      minimumStock: map['minimum_stock'],
+      isActive: map['is_active'] ?? true,
+    );
+  }
+
+  // Konversi dari Object Dart ke JSON (untuk dikirim ke Supabase)
+  Map<String, dynamic> toMap() {
+    return {
+      'user_id': Supabase.instance.client.auth.currentUser?.id, // <-- WAJIB UNTUK RLS
+      'name': name,
+      'type': type,
+      'dosage': dosage,
+      'usage': usage,
+      'stock': stock,
+      'minimum_stock': minimumStock,
+      'is_active': isActive,
+    };
+  }
 }
 
 // =====================================================
 // MODEL DATA JADWAL OBAT
 // =====================================================
-
 class MedicineSchedule {
   final int id;
   final int medicineId;
@@ -46,12 +74,35 @@ class MedicineSchedule {
     required this.date,
     this.isTaken = false,
   });
+
+  factory MedicineSchedule.fromMap(Map<String, dynamic> map) {
+    return MedicineSchedule(
+      id: map['id'],
+      medicineId: map['medicine_id'],
+      time: map['time'],
+      dosage: map['dosage'],
+      // Karena di DB tipe DATE, kita parsing string menjadi DateTime
+      date: DateTime.parse(map['date']), 
+      isTaken: map['is_taken'] ?? false,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'user_id': Supabase.instance.client.auth.currentUser?.id, // <-- WAJIB UNTUK RLS
+      'medicine_id': medicineId,
+      'time': time,
+      'dosage': dosage,
+      // Format ke YYYY-MM-DD agar sesuai tipe DATE di Postgres
+      'date': "${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}",
+      'is_taken': isTaken,
+    };
+  }
 }
 
 // =====================================================
 // MODEL DATA JADWAL KONTROL
 // =====================================================
-
 class Appointment {
   final int id;
   String doctor;
@@ -70,209 +121,175 @@ class Appointment {
     required this.time,
     required this.note,
   });
+
+  factory Appointment.fromMap(Map<String, dynamic> map) {
+    return Appointment(
+      id: map['id'],
+      doctor: map['doctor'],
+      hospital: map['hospital'],
+      location: map['location'],
+      date: DateTime.parse(map['date']),
+      time: map['time'],
+      note: map['note'] ?? '',
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'user_id': Supabase.instance.client.auth.currentUser?.id, // <-- WAJIB UNTUK RLS
+      'doctor': doctor,
+      'hospital': hospital,
+      'location': location,
+      'date': "${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}",
+      'time': time,
+      'note': note,
+    };
+  }
 }
 
 // =====================================================
-// PENYIMPANAN DATA SEMENTARA APLIKASI
+// STATE MANAGEMENT (MENGHUBUNGKAN UI DENGAN SUPABASE)
 // =====================================================
-
 class AppData extends ChangeNotifier {
-  AppData._();
+  AppData._() {
+    _dbService = DatabaseService();
+    fetchAllData(); // Ambil data otomatis saat aplikasi dibuka
+  }
 
   static final AppData instance = AppData._();
 
-  int _nextMedicineId = 4;
-  int _nextScheduleId = 4;
-  int _nextAppointmentId = 3;
+  late final DatabaseService _dbService;
 
-  // ---------------------------------------------------
-  // DATA OBAT DUMMY
-  // ---------------------------------------------------
+  // Data dari DB disimpan di memori (list) agar UI reaktif
+  List<Medicine> medicines = [];
+  List<MedicineSchedule> medicineSchedules = [];
+  List<Appointment> appointments = [];
 
-  final List<Medicine> medicines = [
-    Medicine(
-      id: 1,
-      name: 'Amlodipine 5 mg',
-      type: 'Tablet',
-      dosage: '1 tablet',
-      usage: '1 tablet setelah makan',
-      stock: 18,
-      minimumStock: 10,
-    ),
-    Medicine(
-      id: 2,
-      name: 'Metformin 500 mg',
-      type: 'Tablet',
-      dosage: '1 tablet',
-      usage: '1 tablet setelah makan',
-      stock: 24,
-      minimumStock: 10,
-    ),
-    Medicine(
-      id: 3,
-      name: 'Atorvastatin 10 mg',
-      type: 'Tablet',
-      dosage: '1 tablet',
-      usage: 'Sesuai petunjuk dokter',
-      stock: 10,
-      minimumStock: 10,
-    ),
-  ];
+  bool isLoading = true;
 
-  // ---------------------------------------------------
-  // DATA JADWAL OBAT DUMMY
-  // ---------------------------------------------------
+  // ===================================================
+  // AMBIL SEMUA DATA DARI SUPABASE
+  // ===================================================
+  Future<void> fetchAllData() async {
+    // Jangan tarik data jika belum login
+    if (Supabase.instance.client.auth.currentUser == null) return;
 
-  final List<MedicineSchedule> medicineSchedules = [
-    MedicineSchedule(
-      id: 1,
-      medicineId: 1,
-      time: '08:00',
-      dosage: '1 tablet',
-      date: DateUtils.dateOnly(DateTime.now()),
-      isTaken: true,
-    ),
-    MedicineSchedule(
-      id: 2,
-      medicineId: 2,
-      time: '13:00',
-      dosage: '1 tablet',
-      date: DateUtils.dateOnly(DateTime.now()),
-    ),
-    MedicineSchedule(
-      id: 3,
-      medicineId: 3,
-      time: '20:00',
-      dosage: '1 tablet',
-      date: DateUtils.dateOnly(DateTime.now()),
-    ),
-  ];
+    isLoading = true;
+    notifyListeners();
 
-  // ---------------------------------------------------
-  // DATA JADWAL KONTROL DUMMY
-  // ---------------------------------------------------
+    try {
+      // Tarik data secara paralel (bersamaan)
+      final results = await Future.wait([
+        _dbService.getMedicines(),
+        _dbService.getSchedules(),
+        _dbService.getAppointments(),
+      ]);
 
-  final List<Appointment> appointments = [
-    Appointment(
-      id: 1,
-      doctor: 'Dr. Andi Pratama',
-      hospital: 'RS Sehat Jaya',
-      location: 'Padang',
-      date: DateTime(2026, 11, 28),
-      time: '09:00',
-      note: 'Pemeriksaan rutin',
-    ),
-    Appointment(
-      id: 2,
-      doctor: 'Dr. Siti Rahma',
-      hospital: 'Klinik Sehat Bersama',
-      location: 'Padang',
-      date: DateTime(2026, 12, 5),
-      time: '10:30',
-      note: 'Kontrol lanjutan',
-    ),
-  ];
+      medicines = results[0] as List<Medicine>;
+      medicineSchedules = results[1] as List<MedicineSchedule>;
+      appointments = results[2] as List<Appointment>;
+
+    } catch (e) {
+      debugPrint('Gagal mengambil data: $e');
+    } finally {
+      isLoading = false;
+      notifyListeners(); // Beritahu UI untuk me-render ulang
+    }
+  }
 
   // ===================================================
   // FUNGSI OBAT
   // ===================================================
-
-  void addMedicine({
+  Future<void> addMedicine({
     required String name,
     required String type,
     required String dosage,
     required String usage,
     required int stock,
     required int minimumStock,
-  }) {
-    medicines.add(
-      Medicine(
-        id: _nextMedicineId++,
-        name: name,
-        type: type,
-        dosage: dosage,
-        usage: usage,
-        stock: stock,
-        minimumStock: minimumStock,
-      ),
+  }) async {
+    final newMedicine = Medicine(
+      id: 0, 
+      name: name,
+      type: type,
+      dosage: dosage,
+      usage: usage,
+      stock: stock,
+      minimumStock: minimumStock,
     );
 
-    notifyListeners();
+    await _dbService.insertMedicine(newMedicine);
+    await fetchAllData(); // Refresh data setelah ditambah
   }
 
   // ===================================================
   // FUNGSI JADWAL OBAT
   // ===================================================
-
-  void addMedicineSchedule({
+  Future<void> addMedicineSchedule({
     required int medicineId,
     required String time,
     required String dosage,
     required DateTime date,
-  }) {
-    medicineSchedules.add(
-      MedicineSchedule(
-        id: _nextScheduleId++,
-        medicineId: medicineId,
-        time: time,
-        dosage: dosage,
-        date: DateUtils.dateOnly(date),
-      ),
+  }) async {
+    final newSchedule = MedicineSchedule(
+      id: 0,
+      medicineId: medicineId,
+      time: time,
+      dosage: dosage,
+      date: date,
     );
 
-    notifyListeners();
+    await _dbService.insertSchedule(newSchedule);
+    await fetchAllData();
   }
 
-  void toggleMedicineTaken(int scheduleId) {
-    final index = medicineSchedules.indexWhere(
-      (schedule) => schedule.id == scheduleId,
-    );
-
+  Future<void> toggleMedicineTaken(int scheduleId) async {
+    final index = medicineSchedules.indexWhere((s) => s.id == scheduleId);
     if (index == -1) return;
 
-    medicineSchedules[index].isTaken = !medicineSchedules[index].isTaken;
+    final newStatus = !medicineSchedules[index].isTaken;
 
+    // 1. Update di memori (UI langsung berubah instan)
+    medicineSchedules[index].isTaken = newStatus;
     notifyListeners();
+
+    // 2. Update di Supabase
+    await _dbService.updateScheduleStatus(scheduleId, newStatus);
   }
 
   // ===================================================
   // FUNGSI JADWAL KONTROL
   // ===================================================
-
-  void addAppointment({
+  Future<void> addAppointment({
     required String doctor,
     required String hospital,
     required String location,
     required DateTime date,
     required String time,
     required String note,
-  }) {
-    appointments.add(
-      Appointment(
-        id: _nextAppointmentId++,
-        doctor: doctor,
-        hospital: hospital,
-        location: location,
-        date: date,
-        time: time,
-        note: note,
-      ),
+  }) async {
+    final newAppointment = Appointment(
+      id: 0,
+      doctor: doctor,
+      hospital: hospital,
+      location: location,
+      date: date,
+      time: time,
+      note: note,
     );
 
-    notifyListeners();
+    await _dbService.insertAppointment(newAppointment);
+    await fetchAllData();
   }
 
   // ===================================================
-  // FUNGSI PENCARIAN DATA OBAT BERDASARKAN ID
+  // FUNGSI BANTUAN
   // ===================================================
-
   Medicine? getMedicineById(int id) {
-    for (final medicine in medicines) {
-      if (medicine.id == id) {
-        return medicine;
-      }
+    try {
+      return medicines.firstWhere((medicine) => medicine.id == id);
+    } catch (e) {
+      return null;
     }
-
-    return null;
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'; // <-- Tambahan untuk Supabase
 
 import 'widget.dart';
 import 'obat_saya.dart';
@@ -8,7 +9,22 @@ import 'profil.dart';
 import 'auth.dart';
 import 'app_data.dart';
 
-void main() {
+// =====================================================
+// KONFIGURASI SUPABASE
+// =====================================================
+const String supabaseUrl = 'https://hmlnyjgydmrnrmpnuvju.supabase.co';
+const String supabaseKey = 'sb_publishable_BAeBy36vyEcd98E0TaWYuQ_-lADnBma';
+
+void main() async {
+  // Wajib dipanggil sebelum inisialisasi async
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Inisialisasi koneksi ke Supabase
+  await Supabase.initialize(
+    url: supabaseUrl,
+    anonKey: supabaseKey, 
+  );
+
   runApp(const MediTrackApp());
 }
 
@@ -94,15 +110,53 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 // HALAMAN BERANDA
 // =====================================================
 
-class BerandaPage extends StatelessWidget {
+class BerandaPage extends StatefulWidget {
   final Function(int) onNavigate;
 
-  BerandaPage({super.key, required this.onNavigate});
+  const BerandaPage({super.key, required this.onNavigate});
 
+  @override
+  State<BerandaPage> createState() => _BerandaPageState();
+}
+
+class _BerandaPageState extends State<BerandaPage> {
   static const Color primaryColor = Color(0xFF1E9E8E);
   static const Color backgroundColor = Color(0xFFF7F9FA);
 
   final AppData appData = AppData.instance;
+  String _userName = 'Memuat...';
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchUserProfile();
+  }
+
+  // Ambil nama dari tabel profiles sesuai user yang sedang login
+  Future<void> _fetchUserProfile() async {
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user != null) {
+      try {
+        final data = await Supabase.instance.client
+            .from('profiles')
+            .select('name')
+            .eq('id', user.id)
+            .single();
+        
+        if (mounted) {
+          setState(() {
+            _userName = data['name'] ?? 'Pengguna';
+          });
+        }
+      } catch (e) {
+        if (mounted) {
+          setState(() {
+            _userName = 'Pengguna';
+          });
+        }
+      }
+    }
+  }
 
   // ---------------------------------------------------
   // FUNGSI TANGGAL DAN WAKTU
@@ -122,18 +176,8 @@ class BerandaPage extends StatelessWidget {
 
   String _formatDate(DateTime date) {
     const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'Mei',
-      'Jun',
-      'Jul',
-      'Agu',
-      'Sep',
-      'Okt',
-      'Nov',
-      'Des',
+      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
     ];
 
     return '${date.day} ${months[date.month - 1]} ${date.year}';
@@ -141,7 +185,6 @@ class BerandaPage extends StatelessWidget {
 
   String _formatDay(DateTime date) {
     const days = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-
     return days[date.weekday - 1];
   }
 
@@ -226,7 +269,6 @@ class BerandaPage extends StatelessWidget {
 
   double get _weeklyAdherence {
     if (_weeklyDue == 0) return 0;
-
     return _weeklyTaken / _weeklyDue;
   }
 
@@ -249,27 +291,16 @@ class BerandaPage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildHeader(context),
-
                   const SizedBox(height: 24),
-
                   _buildAdherenceCard(),
-
                   const SizedBox(height: 17),
-
                   _buildStatsRow(),
-
                   const SizedBox(height: 26),
-
                   _buildScheduleHeader(),
-
                   const SizedBox(height: 14),
-
                   _buildTodaySchedules(),
-
                   const SizedBox(height: 22),
-
                   _buildWarningCards(),
-
                   const SizedBox(height: 15),
                 ],
               ),
@@ -303,18 +334,18 @@ class BerandaPage extends StatelessWidget {
 
         const SizedBox(width: 12),
 
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              const Text(
                 'Halo,',
                 style: TextStyle(fontSize: 12, color: Colors.black54),
               ),
-              SizedBox(height: 2),
+              const SizedBox(height: 2),
               Text(
-                'Firman Ridho 👋',
-                style: TextStyle(
+                '$_userName 👋',
+                style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                   color: Color(0xFF202B2A),
@@ -324,6 +355,7 @@ class BerandaPage extends StatelessWidget {
           ),
         ),
 
+        // Ikon Notifikasi
         Material(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
@@ -359,6 +391,40 @@ class BerandaPage extends StatelessWidget {
                       ),
                     ),
                 ],
+              ),
+            ),
+          ),
+        ),
+        
+        const SizedBox(width: 8),
+
+        // Ikon Logout
+        Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () async {
+              await Supabase.instance.client.auth.signOut();
+              if (context.mounted) {
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (context) => const AuthPage()),
+                  (route) => false,
+                );
+              }
+            },
+            child: Container(
+              width: 45,
+              height: 45,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.grey.shade200),
+              ),
+              child: const Icon(
+                Icons.logout_rounded,
+                color: Colors.redAccent,
+                size: 22,
               ),
             ),
           ),
@@ -403,9 +469,7 @@ class BerandaPage extends StatelessWidget {
               fontWeight: FontWeight.w500,
             ),
           ),
-
           const SizedBox(height: 10),
-
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -417,15 +481,11 @@ class BerandaPage extends StatelessWidget {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-
               const Spacer(),
-
               _buildMiniChart(),
             ],
           ),
-
           const SizedBox(height: 13),
-
           ClipRRect(
             borderRadius: BorderRadius.circular(20),
             child: LinearProgressIndicator(
@@ -435,9 +495,7 @@ class BerandaPage extends StatelessWidget {
               valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
             ),
           ),
-
           const SizedBox(height: 10),
-
           Text(
             '$_weeklyTaken dari $_weeklyDue jadwal yang sudah jatuh tempo dikonfirmasi',
             style: const TextStyle(color: Colors.white, fontSize: 11),
@@ -508,12 +566,10 @@ class BerandaPage extends StatelessWidget {
             label: 'Obat Aktif',
             color: primaryColor,
             background: const Color(0xFFE5F5F1),
-            onTap: () => onNavigate(1),
+            onTap: () => widget.onNavigate(1),
           ),
         ),
-
         const SizedBox(width: 12),
-
         Expanded(
           child: _buildStatCard(
             icon: Icons.calendar_month_rounded,
@@ -521,7 +577,7 @@ class BerandaPage extends StatelessWidget {
             label: 'Jadwal Kontrol',
             color: const Color(0xFFF59E0B),
             background: const Color(0xFFFFF4E3),
-            onTap: () => onNavigate(2),
+            onTap: () => widget.onNavigate(2),
           ),
         ),
       ],
@@ -559,9 +615,7 @@ class BerandaPage extends StatelessWidget {
                 ),
                 child: Icon(icon, color: color, size: 23),
               ),
-
               const SizedBox(width: 10),
-
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -615,7 +669,7 @@ class BerandaPage extends StatelessWidget {
         ),
 
         TextButton(
-          onPressed: () => onNavigate(2),
+          onPressed: () => widget.onNavigate(2),
           style: TextButton.styleFrom(
             foregroundColor: primaryColor,
             padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -707,9 +761,7 @@ class BerandaPage extends StatelessWidget {
               size: 23,
             ),
           ),
-
           const SizedBox(width: 12),
-
           SizedBox(
             width: 48,
             child: Text(
@@ -721,7 +773,6 @@ class BerandaPage extends StatelessWidget {
               ),
             ),
           ),
-
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -743,9 +794,7 @@ class BerandaPage extends StatelessWidget {
               ],
             ),
           ),
-
           const SizedBox(width: 8),
-
           IconButton(
             tooltip: isTaken ? 'Batalkan konfirmasi' : 'Konfirmasi konsumsi',
             onPressed: () {
@@ -794,12 +843,10 @@ class BerandaPage extends StatelessWidget {
             background: lowStock > 0
                 ? const Color(0xFFFFF3E7)
                 : const Color(0xFFE8F6F2),
-            onTap: () => onNavigate(1),
+            onTap: () => widget.onNavigate(1),
           ),
         ),
-
         const SizedBox(width: 12),
-
         Expanded(
           child: _buildWarningCard(
             icon: Icons.calendar_month_rounded,
@@ -809,7 +856,7 @@ class BerandaPage extends StatelessWidget {
                 : '${_formatDay(nearest.date)}, ${_formatDate(nearest.date)}\n${nearest.hospital}',
             color: const Color(0xFF2563EB),
             background: const Color(0xFFEAF2FE),
-            onTap: () => onNavigate(2),
+            onTap: () => widget.onNavigate(2),
           ),
         ),
       ],
@@ -857,9 +904,7 @@ class BerandaPage extends StatelessWidget {
                   ),
                 ],
               ),
-
               const SizedBox(height: 9),
-
               Text(
                 subtitle,
                 maxLines: 3,
@@ -910,14 +955,11 @@ class BerandaPage extends StatelessWidget {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 20),
-
                 const Text(
                   'Notifikasi',
                   style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
                 ),
-
                 const SizedBox(height: 15),
 
                 if (pending > 0)
@@ -956,7 +998,6 @@ class BerandaPage extends StatelessWidget {
                   ),
 
                 const SizedBox(height: 10),
-
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton(
@@ -1000,9 +1041,7 @@ class BerandaPage extends StatelessWidget {
             ),
             child: Icon(icon, color: color),
           ),
-
           const SizedBox(width: 12),
-
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

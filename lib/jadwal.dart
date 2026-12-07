@@ -804,7 +804,7 @@ class _TambahJadwalObatPageState extends State<TambahJadwalObatPage> {
               _buildLabel('Pilih Obat *'),
 
               DropdownButtonFormField<int>(
-                value: _selectedMedicineId,
+                initialValue: _selectedMedicineId,
                 isExpanded: true,
                 decoration: _inputDecoration(hint: 'Pilih obat dari Obat Saya'),
                 items: medicines.map((medicine) {

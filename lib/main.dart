@@ -942,7 +942,7 @@ class BerandaPage extends StatelessWidget {
                     icon: Icons.warning_amber_rounded,
                     title: 'Peringatan stok obat',
                     description:
-                        'Ada ${_lowStockCount} obat yang stoknya mencapai batas minimum.',
+                        'Ada $_lowStockCount obat yang stoknya mencapai batas minimum.',
                     color: Colors.orange,
                   ),
 

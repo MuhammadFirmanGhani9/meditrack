@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'user_role.dart';
 import 'signup.dart';
-import 'main.dart';
 
 class SignInPage extends StatefulWidget {
   final UserRole userRole;

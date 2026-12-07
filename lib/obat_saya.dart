@@ -492,7 +492,7 @@ class _TambahObatPageState extends State<TambahObatPage> {
 
               _buildLabel('Bentuk Obat *'),
               DropdownButtonFormField<String>(
-                value: _selectedType,
+                initialValue: _selectedType,
                 decoration: _inputDecoration(hint: 'Pilih bentuk obat'),
                 items: const [
                   DropdownMenuItem(value: 'Tablet', child: Text('Tablet')),

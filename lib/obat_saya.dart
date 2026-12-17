@@ -2,13 +2,17 @@ import 'package:flutter/material.dart';
 
 import 'widget.dart';
 import 'app_data.dart';
+import 'main.dart' show AppColors, AppRadius;
 
-const Color primaryColor = Color(0xFF1E9E8E);
+/// Warna utama aplikasi. Dipertahankan agar referensi dari file lain tetap
+/// berfungsi; nilainya mengikuti [AppColors.primary].
+const Color primaryColor = AppColors.primary;
 
 // =====================================================
 // HALAMAN OBAT SAYA
 // =====================================================
 
+/// Halaman daftar obat: tab Aktif/Selesai, pencarian, dan tombol tambah obat.
 class ObatSayaPage extends StatefulWidget {
   const ObatSayaPage({super.key});
 
@@ -17,6 +21,8 @@ class ObatSayaPage extends StatefulWidget {
 }
 
 class _ObatSayaPageState extends State<ObatSayaPage> {
+  static const double _maxContentWidth = 640;
+
   int _selectedTab = 0;
   String _searchQuery = '';
 
@@ -31,75 +37,87 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
+      backgroundColor: AppColors.background,
       appBar: const CustomPageTitle(title: 'Obat Saya', showBackButton: false),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: ListenableBuilder(
-            listenable: AppData.instance,
-            builder: (context, child) {
-              final medicines = AppData.instance.medicines;
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: ListenableBuilder(
+                listenable: AppData.instance,
+                builder: (context, child) {
+                  final medicines = AppData.instance.medicines;
 
-              final activeMedicines = medicines
-                  .where((medicine) => medicine.isActive)
-                  .toList();
+                  final activeMedicines = medicines
+                      .where((medicine) => medicine.isActive)
+                      .toList();
 
-              final completedMedicines = medicines
-                  .where((medicine) => !medicine.isActive)
-                  .toList();
+                  final completedMedicines = medicines
+                      .where((medicine) => !medicine.isActive)
+                      .toList();
 
-              final selectedMedicines = _selectedTab == 0
-                  ? activeMedicines
-                  : completedMedicines;
+                  final selectedMedicines = _selectedTab == 0
+                      ? activeMedicines
+                      : completedMedicines;
 
-              final filteredMedicines = selectedMedicines
-                  .where(
-                    (medicine) => medicine.name.toLowerCase().contains(
-                      _searchQuery.toLowerCase(),
-                    ),
-                  )
-                  .toList();
+                  final filteredMedicines = selectedMedicines
+                      .where(
+                        (medicine) => medicine.name.toLowerCase().contains(
+                          _searchQuery.toLowerCase(),
+                        ),
+                      )
+                      .toList();
 
-              return Column(
-                children: [
-                  const SizedBox(height: 12),
+                  return Column(
+                    children: [
+                      const SizedBox(height: 12),
 
-                  // TAB AKTIF DAN SELESAI
-                  _buildTabToggle(
-                    activeCount: activeMedicines.length,
-                    completedCount: completedMedicines.length,
-                  ),
+                      // TAB AKTIF DAN SELESAI
+                      _buildTabToggle(
+                        activeCount: activeMedicines.length,
+                        completedCount: completedMedicines.length,
+                      ),
 
-                  const SizedBox(height: 18),
+                      const SizedBox(height: 16),
 
-                  // SEARCH BAR
-                  _buildSearchBar(),
+                      // SEARCH BAR
+                      _buildSearchBar(),
 
-                  const SizedBox(height: 16),
+                      const SizedBox(height: 16),
 
-                  // DAFTAR OBAT
-                  Expanded(
-                    child: filteredMedicines.isEmpty
-                        ? _buildEmptyState()
-                        : ListView.builder(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            itemCount: filteredMedicines.length,
-                            itemBuilder: (context, index) {
-                              return _buildMedicineCard(
-                                medicine: filteredMedicines[index],
-                              );
-                            },
-                          ),
-                  ),
+                      // DAFTAR OBAT
+                      Expanded(
+                        child: filteredMedicines.isEmpty
+                            ? _buildEmptyState()
+                            : ListView.separated(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                itemCount: filteredMedicines.length,
+                                separatorBuilder: (context, index) =>
+                                    const SizedBox(height: 10),
+                                itemBuilder: (context, index) {
+                                  final medicine = filteredMedicines[index];
 
-                  // TOMBOL TAMBAH OBAT
-                  _buildPrimaryButton(),
+                                  return _MedicineCard(
+                                    medicine: medicine,
+                                    stockUnit: _getStockUnit(medicine.type),
+                                    onTap: () =>
+                                        _openEditMedicinePage(medicine),
+                                  );
+                                },
+                              ),
+                      ),
 
-                  const SizedBox(height: 12),
-                ],
-              );
-            },
+                      // TOMBOL TAMBAH OBAT
+                      _buildPrimaryButton(),
+
+                      const SizedBox(height: 16),
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),
@@ -110,12 +128,8 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
   // SEARCH BAR
   // ===================================================
 
+  /// Kolom pencarian obat; tombol hapus muncul saat ada teks.
   Widget _buildSearchBar() {
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(color: Colors.grey.shade200),
-    );
-
     return TextField(
       controller: _searchController,
       onChanged: (value) {
@@ -123,13 +137,18 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
           _searchQuery = value;
         });
       },
-      decoration: InputDecoration(
-        hintText: 'Cari obat...',
-        hintStyle: TextStyle(color: Colors.grey[500], fontSize: 13),
-        prefixIcon: Icon(Icons.search, color: Colors.grey[600]),
+      style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
+      decoration: _buildInputDecoration(
+        hint: 'Cari obat...',
+        prefixIcon: const Icon(
+          Icons.search_rounded,
+          color: AppColors.textMuted,
+        ),
         suffixIcon: _searchQuery.isNotEmpty
             ? IconButton(
-                icon: const Icon(Icons.close),
+                tooltip: 'Hapus pencarian',
+                icon: const Icon(Icons.close_rounded, size: 20),
+                color: AppColors.textSecondary,
                 onPressed: () {
                   _searchController.clear();
 
@@ -139,14 +158,6 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
                 },
               )
             : null,
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(vertical: 12),
-        border: border,
-        enabledBorder: border,
-        focusedBorder: border.copyWith(
-          borderSide: const BorderSide(color: primaryColor, width: 1.5),
-        ),
       ),
     );
   }
@@ -155,17 +166,20 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
   // TAB AKTIF DAN SELESAI
   // ===================================================
 
+  /// Segmented control dua tab (Aktif / Selesai) beserta jumlah obat.
+  ///
+  /// [activeCount] jumlah obat aktif, [completedCount] jumlah obat selesai.
   Widget _buildTabToggle({
     required int activeCount,
     required int completedCount,
   }) {
     return Container(
-      height: 46,
-      padding: const EdgeInsets.all(3),
+      height: 48,
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(25),
-        border: Border.all(color: Colors.grey.shade200),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.control + 4),
+        border: Border.all(color: AppColors.border),
       ),
       child: Row(
         children: [
@@ -176,160 +190,32 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
     );
   }
 
+  /// Satu segmen tab. [title] teks tab, [index] indeks tab yang dipilih saat
+  /// diketuk.
   Widget _buildTabItem(String title, int index) {
     final isSelected = _selectedTab == index;
 
     return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          setState(() {
-            _selectedTab = index;
-          });
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: isSelected ? primaryColor : Colors.transparent,
-            borderRadius: BorderRadius.circular(22),
+      child: Material(
+        color: isSelected ? AppColors.primaryDark : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          onTap: () {
+            setState(() {
+              _selectedTab = index;
+            });
+          },
+          child: Center(
+            child: Text(
+              title,
+              style: TextStyle(
+                color: isSelected ? Colors.white : AppColors.textSecondary,
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
           ),
-          child: Text(
-            title,
-            style: TextStyle(
-              color: isSelected ? Colors.white : Colors.grey[700],
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ===================================================
-  // KARTU OBAT
-  // ===================================================
-
-  Widget _buildMedicineCard({required Medicine medicine}) {
-    final isLowStock = medicine.stock <= medicine.minimumStock;
-
-    final isOutOfStock = medicine.stock <= 0;
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () => _openEditMedicinePage(medicine),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.grey.shade200),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withAlpha(8),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            // ICON OBAT
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE8F5F2),
-                borderRadius: BorderRadius.circular(11),
-              ),
-              child: Icon(
-                Icons.medication_outlined,
-                color: isLowStock ? const Color(0xFFF5A623) : primaryColor,
-                size: 24,
-              ),
-            ),
-
-            const SizedBox(width: 10),
-
-            // INFORMASI OBAT
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    medicine.name,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-
-                  const SizedBox(height: 4),
-
-                  Text(
-                    medicine.type,
-                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                  ),
-
-                  Text(
-                    'Dosis: ${medicine.dosage}',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                  ),
-
-                  Text(
-                    isOutOfStock
-                        ? 'Stok habis'
-                        : 'Stok: ${medicine.stock} '
-                              '${_getStockUnit(medicine.type)}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isOutOfStock
-                          ? Colors.red[700]
-                          : isLowStock
-                          ? Colors.orange[800]
-                          : Colors.grey[600],
-                      fontWeight: isLowStock
-                          ? FontWeight.w600
-                          : FontWeight.normal,
-                    ),
-                  ),
-
-                  if (isLowStock && !isOutOfStock)
-                    Text(
-                      'Stok menipis',
-                      style: TextStyle(fontSize: 10, color: Colors.orange[800]),
-                    ),
-                ],
-              ),
-            ),
-
-            const SizedBox(width: 6),
-
-            // STATUS OBAT
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: medicine.isActive
-                    ? primaryColor.withAlpha(25)
-                    : Colors.grey.shade200,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                medicine.isActive ? 'Aktif' : 'Selesai',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: medicine.isActive ? primaryColor : Colors.grey[700],
-                ),
-              ),
-            ),
-
-            const SizedBox(width: 6),
-
-            // TOMBOL EDIT
-            Icon(Icons.chevron_right, color: Colors.grey[400], size: 20),
-          ],
         ),
       ),
     );
@@ -339,6 +225,7 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
   // SATUAN STOK OBAT
   // ===================================================
 
+  /// Mengembalikan satuan stok berdasarkan bentuk obat [type].
   String _getStockUnit(String type) {
     switch (type) {
       case 'Sirup':
@@ -359,6 +246,7 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
   // KONDISI DATA KOSONG
   // ===================================================
 
+  /// Tampilan saat daftar kosong: hasil pencarian nihil atau belum ada data.
   Widget _buildEmptyState() {
     final isSearching = _searchQuery.isNotEmpty;
 
@@ -367,15 +255,18 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Column(
           children: [
-            Icon(
-              isSearching
+            _IconBadge(
+              icon: isSearching
                   ? Icons.search_off_rounded
                   : Icons.medication_outlined,
-              size: 55,
-              color: Colors.grey[400],
+              color: AppColors.textMuted,
+              background: AppColors.border.withValues(alpha: 0.6),
+              size: 64,
+              iconSize: 32,
+              radius: 20,
             ),
 
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
 
             Text(
               isSearching
@@ -383,20 +274,20 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
                   : _selectedTab == 0
                   ? 'Belum ada obat aktif'
                   : 'Belum ada obat yang selesai',
-              style: TextStyle(
-                color: Colors.grey[700],
+              style: const TextStyle(
+                color: AppColors.textPrimary,
                 fontWeight: FontWeight.w600,
-                fontSize: 14,
+                fontSize: 15,
               ),
             ),
 
             if (!isSearching && _selectedTab == 0) ...[
-              const SizedBox(height: 5),
+              const SizedBox(height: 4),
 
-              Text(
+              const Text(
                 'Tekan Tambah Obat untuk memulai.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
               ),
             ],
           ],
@@ -409,28 +300,19 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
   // TOMBOL TAMBAH OBAT
   // ===================================================
 
+  /// Tombol utama "Tambah Obat" di bagian bawah halaman.
   Widget _buildPrimaryButton() {
     return SizedBox(
       width: double.infinity,
-      height: 49,
-      child: ElevatedButton.icon(
+      height: 50,
+      child: FilledButton.icon(
         onPressed: _openAddMedicinePage,
-        icon: const Icon(Icons.add, color: Colors.white),
+        icon: const Icon(Icons.add_rounded, size: 22),
         label: const Text(
           'Tambah Obat',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: primaryColor,
-          elevation: 1,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(25),
-          ),
-        ),
+        style: _filledButtonStyle(),
       ),
     );
   }
@@ -439,6 +321,7 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
   // NAVIGASI TAMBAH OBAT
   // ===================================================
 
+  /// Membuka form tambah obat.
   Future<void> _openAddMedicinePage() async {
     await Navigator.push(
       context,
@@ -450,6 +333,7 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
   // NAVIGASI EDIT OBAT
   // ===================================================
 
+  /// Membuka form edit untuk [medicine].
   Future<void> _openEditMedicinePage(Medicine medicine) async {
     await Navigator.push(
       context,
@@ -464,6 +348,7 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
 // HALAMAN FORM TAMBAH DAN EDIT OBAT
 // =====================================================
 
+/// Form tambah obat baru, atau edit bila [medicine] diberikan.
 class TambahObatPage extends StatefulWidget {
   final Medicine? medicine;
 
@@ -530,7 +415,7 @@ class _TambahObatPageState extends State<TambahObatPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface,
 
       appBar: CustomPageTitle(
         title: _isEditMode ? 'Edit Obat' : 'Tambah Obat',
@@ -544,43 +429,12 @@ class _TambahObatPageState extends State<TambahObatPage> {
           child: ListView(
             children: [
               // AREA FOTO OBAT
-              Container(
-                height: 125,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF7F5),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.medication_outlined,
-                      color: primaryColor,
-                      size: 32,
-                    ),
+              _buildPhotoPlaceholder(),
 
-                    const SizedBox(height: 8),
-
-                    const Text(
-                      'Foto Obat',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-
-                    Text(
-                      'Opsional - belum tersedia',
-                      style: TextStyle(fontSize: 11, color: Colors.grey[600]),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 22),
+              const SizedBox(height: 24),
 
               // NAMA OBAT
-              _buildLabel('Nama Obat *'),
+              const _FormLabel('Nama Obat *'),
 
               _buildTextField(
                 controller: _nameController,
@@ -591,11 +445,17 @@ class _TambahObatPageState extends State<TambahObatPage> {
               const SizedBox(height: 16),
 
               // BENTUK OBAT
-              _buildLabel('Bentuk Obat *'),
+              const _FormLabel('Bentuk Obat *'),
 
               DropdownButtonFormField<String>(
                 initialValue: _selectedType,
-                decoration: _inputDecoration(hint: 'Pilih bentuk obat'),
+                decoration: _buildInputDecoration(hint: 'Pilih bentuk obat'),
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: AppColors.textPrimary,
+                  fontFamily: 'Poppins',
+                ),
+                borderRadius: BorderRadius.circular(AppRadius.control),
                 items: const [
                   DropdownMenuItem(value: 'Tablet', child: Text('Tablet')),
                   DropdownMenuItem(value: 'Kapsul', child: Text('Kapsul')),
@@ -614,7 +474,7 @@ class _TambahObatPageState extends State<TambahObatPage> {
               const SizedBox(height: 16),
 
               // DOSIS
-              _buildLabel('Dosis *'),
+              const _FormLabel('Dosis *'),
 
               _buildTextField(
                 controller: _dosageController,
@@ -625,7 +485,7 @@ class _TambahObatPageState extends State<TambahObatPage> {
               const SizedBox(height: 16),
 
               // ATURAN PENGGUNAAN
-              _buildLabel('Aturan Penggunaan *'),
+              const _FormLabel('Aturan Penggunaan *'),
 
               _buildTextField(
                 controller: _usageController,
@@ -637,7 +497,7 @@ class _TambahObatPageState extends State<TambahObatPage> {
               const SizedBox(height: 16),
 
               // STOK OBAT
-              _buildLabel(_isEditMode ? 'Stok Saat Ini *' : 'Stok Awal *'),
+              _FormLabel(_isEditMode ? 'Stok Saat Ini *' : 'Stok Awal *'),
 
               _buildTextField(
                 controller: _stockController,
@@ -649,7 +509,7 @@ class _TambahObatPageState extends State<TambahObatPage> {
               const SizedBox(height: 16),
 
               // BATAS MINIMUM
-              _buildLabel('Batas Minimum Stok *'),
+              const _FormLabel('Batas Minimum Stok *'),
 
               _buildTextField(
                 controller: _minimumStockController,
@@ -660,10 +520,14 @@ class _TambahObatPageState extends State<TambahObatPage> {
 
               const SizedBox(height: 8),
 
-              Text(
+              const Text(
                 'Batas minimum digunakan sebagai '
                 'peringatan saat stok obat menipis.',
-                style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  color: AppColors.textSecondary,
+                ),
               ),
 
               const SizedBox(height: 28),
@@ -671,14 +535,9 @@ class _TambahObatPageState extends State<TambahObatPage> {
               // TOMBOL SIMPAN
               SizedBox(
                 height: 50,
-                child: ElevatedButton(
+                child: FilledButton(
                   onPressed: _isLoading ? null : _saveMedicine,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryColor,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                  ),
+                  style: _filledButtonStyle(),
                   child: _isLoading
                       ? const SizedBox(
                           height: 20,
@@ -691,8 +550,8 @@ class _TambahObatPageState extends State<TambahObatPage> {
                       : Text(
                           _isEditMode ? 'Simpan Perubahan' : 'Simpan Obat',
                           style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                 ),
@@ -707,19 +566,43 @@ class _TambahObatPageState extends State<TambahObatPage> {
   }
 
   // ===================================================
-  // LABEL FORM
+  // AREA FOTO OBAT
   // ===================================================
 
-  Widget _buildLabel(String label) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: Colors.black87,
-        ),
+  /// Placeholder foto obat (fitur belum tersedia).
+  Widget _buildPhotoPlaceholder() {
+    return Container(
+      height: 112,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: AppColors.primarySoft,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      child: const Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.medication_outlined,
+            color: AppColors.primaryDark,
+            size: 30,
+          ),
+
+          SizedBox(height: 8),
+
+          Text(
+            'Foto Obat',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
+            ),
+          ),
+
+          Text(
+            'Opsional - belum tersedia',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+        ],
       ),
     );
   }
@@ -728,6 +611,10 @@ class _TambahObatPageState extends State<TambahObatPage> {
   // TEXT FIELD FORM
   // ===================================================
 
+  /// Field teks dengan validasi wajib isi.
+  ///
+  /// [controller] pengendali teks, [hint] placeholder, [validatorMessage] pesan
+  /// saat kosong. Untuk [keyboardType] angka, nilai harus bilangan bulat >= 0.
   Widget _buildTextField({
     required TextEditingController controller,
     required String hint,
@@ -739,7 +626,8 @@ class _TambahObatPageState extends State<TambahObatPage> {
       controller: controller,
       keyboardType: keyboardType,
       maxLines: maxLines,
-      decoration: _inputDecoration(hint: hint),
+      style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
+      decoration: _buildInputDecoration(hint: hint),
 
       validator: (value) {
         if (value == null || value.trim().isEmpty) {
@@ -760,33 +648,11 @@ class _TambahObatPageState extends State<TambahObatPage> {
   }
 
   // ===================================================
-  // INPUT DECORATION
-  // ===================================================
-
-  InputDecoration _inputDecoration({required String hint}) {
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(11),
-      borderSide: BorderSide(color: Colors.grey.shade300),
-    );
-
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: TextStyle(color: Colors.grey[400], fontSize: 12),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 14),
-      filled: true,
-      fillColor: Colors.white,
-      border: border,
-      enabledBorder: border,
-      focusedBorder: border.copyWith(
-        borderSide: const BorderSide(color: primaryColor, width: 1.5),
-      ),
-    );
-  }
-
-  // ===================================================
   // SIMPAN OBAT (TAMBAH / EDIT)
   // ===================================================
 
+  /// Memvalidasi form lalu menyimpan obat (tambah atau perbarui) dan menutup
+  /// halaman bila berhasil.
   Future<void> _saveMedicine() async {
     if (!_formKey.currentState!.validate()) {
       return;
@@ -836,7 +702,8 @@ class _TambahObatPageState extends State<TambahObatPage> {
                   ? 'Data obat berhasil diperbarui.'
                   : 'Obat berhasil ditambahkan.',
             ),
-            backgroundColor: primaryColor,
+            backgroundColor: AppColors.primaryDark,
+            behavior: SnackBarBehavior.floating,
           ),
         );
       }
@@ -845,7 +712,8 @@ class _TambahObatPageState extends State<TambahObatPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Gagal menyimpan obat: $e'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppColors.danger,
+            behavior: SnackBarBehavior.floating,
           ),
         );
       }
@@ -856,5 +724,264 @@ class _TambahObatPageState extends State<TambahObatPage> {
         });
       }
     }
+  }
+}
+
+// =====================================================
+// STYLE BERSAMA
+// =====================================================
+
+/// Dekorasi input seragam untuk kolom pencarian dan semua field form.
+///
+/// [hint] placeholder; [prefixIcon] dan [suffixIcon] opsional. Fokus ditandai
+/// dengan border primary yang lebih tebal.
+InputDecoration _buildInputDecoration({
+  required String hint,
+  Widget? prefixIcon,
+  Widget? suffixIcon,
+}) {
+  OutlineInputBorder border(Color color, [double width = 1]) {
+    return OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      borderSide: BorderSide(color: color, width: width),
+    );
+  }
+
+  return InputDecoration(
+    hintText: hint,
+    hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+    prefixIcon: prefixIcon,
+    suffixIcon: suffixIcon,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    filled: true,
+    fillColor: AppColors.surface,
+    border: border(AppColors.border),
+    enabledBorder: border(AppColors.border),
+    focusedBorder: border(AppColors.primary, 1.5),
+    errorBorder: border(AppColors.danger),
+    focusedErrorBorder: border(AppColors.danger, 1.5),
+  );
+}
+
+/// Gaya tombol utama (isi solid [AppColors.primaryDark], tanpa shadow).
+ButtonStyle _filledButtonStyle() {
+  return FilledButton.styleFrom(
+    backgroundColor: AppColors.primaryDark,
+    foregroundColor: Colors.white,
+    elevation: 0,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.control),
+    ),
+  );
+}
+
+// =====================================================
+// KOMPONEN REUSABLE
+// =====================================================
+
+/// Label di atas field form.
+class _FormLabel extends StatelessWidget {
+  final String label;
+
+  const _FormLabel(this.label);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+        ),
+      ),
+    );
+  }
+}
+
+/// Kotak ikon berwarna lembut (latar [background], ikon [color]).
+class _IconBadge extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final Color background;
+  final double size;
+  final double iconSize;
+  final double radius;
+
+  const _IconBadge({
+    required this.icon,
+    required this.color,
+    required this.background,
+    this.size = 44,
+    this.iconSize = 24,
+    this.radius = 12,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      child: Icon(icon, color: color, size: iconSize),
+    );
+  }
+}
+
+/// Kartu satu obat: ikon, nama, bentuk, dosis, stok, dan status.
+///
+/// [medicine] data obat, [stockUnit] satuan stok (mis. "tablet"), [onTap]
+/// dipanggil saat kartu diketuk (membuka form edit).
+class _MedicineCard extends StatelessWidget {
+  final Medicine medicine;
+  final String stockUnit;
+  final VoidCallback onTap;
+
+  const _MedicineCard({
+    required this.medicine,
+    required this.stockUnit,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isLowStock = medicine.stock <= medicine.minimumStock;
+    final isOutOfStock = medicine.stock <= 0;
+
+    final stockColor = isOutOfStock
+        ? AppColors.danger
+        : isLowStock
+        ? AppColors.warning
+        : AppColors.textSecondary;
+
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // ICON OBAT (oranye bila stok menipis)
+              _IconBadge(
+                icon: Icons.medication_outlined,
+                color: isLowStock ? AppColors.warning : AppColors.primaryDark,
+                background: isLowStock
+                    ? AppColors.warningSoft
+                    : AppColors.primarySoft,
+              ),
+
+              const SizedBox(width: 12),
+
+              // INFORMASI OBAT
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      medicine.name,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+
+                    const SizedBox(height: 2),
+
+                    Text(
+                      '${medicine.type} • Dosis: ${medicine.dosage}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+
+                    const SizedBox(height: 6),
+
+                    Text(
+                      isOutOfStock
+                          ? 'Stok habis'
+                          : 'Stok: ${medicine.stock} $stockUnit',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: stockColor,
+                        fontWeight: isLowStock
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                      ),
+                    ),
+
+                    if (isLowStock && !isOutOfStock)
+                      Text(
+                        'Stok menipis',
+                        style: TextStyle(fontSize: 12, color: stockColor),
+                      ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(width: 8),
+
+              // STATUS OBAT
+              _StatusChip(isActive: medicine.isActive),
+
+              const SizedBox(width: 2),
+
+              // PENANDA BISA DIEDIT
+              const Padding(
+                padding: EdgeInsets.only(top: 2),
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.textMuted,
+                  size: 22,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Lencana status obat: "Aktif" (hijau lembut) atau "Selesai" (abu-abu).
+class _StatusChip extends StatelessWidget {
+  final bool isActive;
+
+  const _StatusChip({required this.isActive});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: isActive ? AppColors.primarySoft : AppColors.background,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isActive ? AppColors.primarySoft : AppColors.border,
+        ),
+      ),
+      child: Text(
+        isActive ? 'Aktif' : 'Selesai',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: isActive ? AppColors.primaryDark : AppColors.textSecondary,
+        ),
+      ),
+    );
   }
 }

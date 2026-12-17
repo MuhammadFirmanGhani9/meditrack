@@ -1,27 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'user_role.dart';
 import 'signin.dart';
+import 'main.dart' show AppColors, AppRadius;
 
+/// Halaman daftar akun untuk peran yang dipilih di halaman awal.
 class SignUpPage extends StatefulWidget {
+  /// Peran yang disimpan ke akun baru.
   final UserRole userRole;
 
   const SignUpPage({super.key, required this.userRole});
 
+  /// Mengembalikan state halaman daftar.
   @override
   State<SignUpPage> createState() => _SignUpPageState();
 }
 
 class _SignUpPageState extends State<SignUpPage> {
-  final Color primaryColor = const Color(0xFF1E9E8E);
+  static const double _maxContentWidth = 440;
+
   final _formKey = GlobalKey<FormState>();
 
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  
-  bool _isLoading = false; 
 
+  bool _isLoading = false;
+
+  /// Melepas controller input.
   @override
   void dispose() {
     _nameController.dispose();
@@ -30,6 +37,8 @@ class _SignUpPageState extends State<SignUpPage> {
     super.dispose();
   }
 
+  /// Memvalidasi form, mendaftarkan akun ke Supabase, lalu membuka
+  /// [SignInPage]. Kegagalan ditampilkan via snackbar.
   Future<void> _handleSignUp() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -45,15 +54,13 @@ class _SignUpPageState extends State<SignUpPage> {
         password: _passwordController.text,
         data: {
           'name': _nameController.text.trim(),
-          'role': widget.userRole.value, // Memastikan formatnya 'care_recipient' atau 'caregiver'
+          'role': widget.userRole.value, // 'care_recipient' atau 'caregiver'
         },
       );
 
       // 2. Cek apakah user berhasil dibuat
       if (response.user != null) {
-        
-        // Opsional: Kita bisa cek sebentar apakah profil benar-benar sudah masuk ke tabel profiles
-        // Ini untuk memastikan trigger database berjalan sukses
+        // Opsional: memastikan trigger database sudah mengisi tabel profiles
         try {
           await Supabase.instance.client
               .from('profiles')
@@ -61,38 +68,24 @@ class _SignUpPageState extends State<SignUpPage> {
               .eq('id', response.user!.id)
               .maybeSingle();
         } catch (e) {
-          debugPrint('Peringatan: Profil mungkin belum selesai dibuat oleh trigger. $e');
+          debugPrint(
+            'Peringatan: Profil mungkin belum selesai dibuat oleh trigger. $e',
+          );
         }
 
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Pendaftaran berhasil! Silakan masuk.'),
-              backgroundColor: Colors.green,
-            ),
+          _showMessage(
+            'Pendaftaran berhasil! Silakan masuk.',
+            AppColors.primaryDark,
           );
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-              builder: (context) => SignInPage(userRole: widget.userRole),
-            ),
-          );
+          _openSignIn();
         }
       }
     } on AuthException catch (e) {
-      // Menangkap error dari Supabase (misal: email sudah terdaftar, password lemah)
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: Colors.red),
-        );
-      }
+      // Error dari Supabase (misal: email sudah terdaftar, password lemah)
+      _showMessage(e.message, AppColors.danger);
     } catch (e) {
-      // Menangkap error tak terduga
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Terjadi kesalahan: $e'), backgroundColor: Colors.red),
-        );
-      }
+      _showMessage('Terjadi kesalahan: $e', AppColors.danger);
     } finally {
       if (mounted) {
         setState(() {
@@ -102,140 +95,73 @@ class _SignUpPageState extends State<SignUpPage> {
     }
   }
 
+  /// Menampilkan snackbar berisi [message] dengan latar [color] bila halaman
+  /// masih aktif.
+  void _showMessage(String message, Color color) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message), backgroundColor: color));
+  }
+
+  /// Mengganti halaman ini dengan [SignInPage] untuk peran yang sama.
+  void _openSignIn() {
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) => SignInPage(userRole: widget.userRole),
+      ),
+    );
+  }
+
+  /// Membangun halaman: judul, form, tombol daftar, dan tautan masuk.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.black),
-      ),
+      backgroundColor: AppColors.background,
+      appBar: AppBar(backgroundColor: AppColors.background),
       body: SafeArea(
-        child: Center(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Icon(Icons.person_add_alt_1_rounded, size: 80, color: primaryColor),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'Buat Akun Baru',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildHeader(),
+                    const SizedBox(height: 32),
+                    _buildTextField(
+                      controller: _nameController,
+                      label: 'Nama Lengkap',
+                      hint: 'Masukkan nama lengkap Anda',
+                      icon: Icons.person_outline,
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: primaryColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: primaryColor.withValues(alpha: 0.4)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(widget.userRole.icon, size: 16, color: primaryColor),
-                          const SizedBox(width: 6),
-                          Text(
-                            widget.userRole.displayName,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: primaryColor,
-                            ),
-                          ),
-                        ],
-                      ),
+                    const SizedBox(height: 16),
+                    _buildTextField(
+                      controller: _emailController,
+                      label: 'Email',
+                      hint: 'Masukkan email Anda',
+                      icon: Icons.email_outlined,
+                      keyboardType: TextInputType.emailAddress,
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    widget.userRole == UserRole.careRecipient
-                        ? 'Daftar untuk mulai memantau jadwal obat Anda'
-                        : 'Daftar untuk memantau jadwal obat pasien Anda',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-                  ),
-                  const SizedBox(height: 32),
-                  _buildTextField(
-                    controller: _nameController,
-                    label: 'Nama Lengkap',
-                    hint: 'Masukkan nama lengkap Anda',
-                    icon: Icons.person_outline,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildTextField(
-                    controller: _emailController,
-                    label: 'Email',
-                    hint: 'Masukkan email Anda',
-                    icon: Icons.email_outlined,
-                    keyboardType: TextInputType.emailAddress,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildTextField(
-                    controller: _passwordController,
-                    label: 'Password',
-                    hint: 'Buat password minimal 6 karakter',
-                    icon: Icons.lock_outline,
-                    isPassword: true,
-                  ),
-                  const SizedBox(height: 32),
-                  SizedBox(
-                    height: 50,
-                    child: ElevatedButton(
-                      onPressed: _isLoading ? null : _handleSignUp,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryColor,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
-                        elevation: 0,
-                      ),
-                      child: _isLoading
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                                strokeWidth: 2,
-                              ),
-                            )
-                          : const Text(
-                              'Daftar',
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
-                            ),
+                    const SizedBox(height: 16),
+                    _buildTextField(
+                      controller: _passwordController,
+                      label: 'Password',
+                      hint: 'Buat password minimal 6 karakter',
+                      icon: Icons.lock_outline,
+                      isPassword: true,
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text('Sudah punya akun?', style: TextStyle(color: Colors.grey[600])),
-                      TextButton(
-                        onPressed: () {
-                          Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => SignInPage(userRole: widget.userRole),
-                            ),
-                          );
-                        },
-                        child: Text(
-                          'Masuk',
-                          style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                    const SizedBox(height: 32),
+                    _buildSubmitButton(),
+                    const SizedBox(height: 16),
+                    _buildSignInPrompt(),
+                  ],
+                ),
               ),
             ),
           ),
@@ -244,6 +170,117 @@ class _SignUpPageState extends State<SignUpPage> {
     );
   }
 
+  /// Mengembalikan penanda peran, judul, dan keterangan sesuai peran.
+  Widget _buildHeader() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: AppColors.primarySoft,
+            borderRadius: BorderRadius.circular(AppRadius.control),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                widget.userRole.icon,
+                size: 18,
+                color: AppColors.primaryDark,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  widget.userRole.displayName,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primaryDark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        const Text(
+          'Buat Akun Baru',
+          style: TextStyle(
+            fontSize: 24,
+            height: 1.3,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          widget.userRole == UserRole.careRecipient
+              ? 'Daftar untuk mulai memantau jadwal obat Anda'
+              : 'Daftar untuk memantau jadwal obat pasien Anda',
+          style: const TextStyle(
+            fontSize: 14,
+            height: 1.5,
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Mengembalikan tombol "Daftar"; nonaktif dan berputar saat memproses.
+  Widget _buildSubmitButton() {
+    return FilledButton(
+      onPressed: _isLoading ? null : _handleSignUp,
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.primaryDark,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: AppColors.primaryDark,
+        minimumSize: const Size.fromHeight(52),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+        ),
+      ),
+      child: _isLoading
+          ? const SizedBox(
+              height: 20,
+              width: 20,
+              child: CircularProgressIndicator(
+                color: Colors.white,
+                strokeWidth: 2,
+              ),
+            )
+          : const Text(
+              'Daftar',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+    );
+  }
+
+  /// Mengembalikan ajakan masuk bagi yang sudah punya akun.
+  Widget _buildSignInPrompt() {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        const Text(
+          'Sudah punya akun?',
+          style: TextStyle(color: AppColors.textSecondary),
+        ),
+        TextButton(
+          onPressed: _openSignIn,
+          style: TextButton.styleFrom(foregroundColor: AppColors.primaryDark),
+          child: const Text('Masuk'),
+        ),
+      ],
+    );
+  }
+
+  /// Mengembalikan input berlabel dengan validasi.
+  ///
+  /// [controller] menyimpan nilai, [label] judul input (label 'Email' dan
+  /// 'Password' memicu cek tambahan), [hint] teks bantuan, [icon] ikon awal,
+  /// [isPassword] menyembunyikan teks, [keyboardType] jenis keyboard.
   Widget _buildTextField({
     required TextEditingController controller,
     required String label,
@@ -252,37 +289,48 @@ class _SignUpPageState extends State<SignUpPage> {
     bool isPassword = false,
     TextInputType keyboardType = TextInputType.text,
   }) {
+    /// Membuat border input dengan [color] dan ketebalan [width].
+    OutlineInputBorder outline(Color color, [double width = 1]) {
+      return OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        borderSide: BorderSide(color: color, width: width),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.black87),
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
+          ),
         ),
         const SizedBox(height: 8),
         TextFormField(
           controller: controller,
           obscureText: isPassword,
           keyboardType: keyboardType,
+          textInputAction: isPassword
+              ? TextInputAction.done
+              : TextInputAction.next,
+          style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
-            prefixIcon: Icon(icon, color: Colors.grey[500], size: 20),
+            hintStyle: const TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 14,
+            ),
+            prefixIcon: Icon(icon, color: AppColors.textSecondary, size: 20),
             filled: true,
-            fillColor: const Color(0xFFF8F9FA),
+            fillColor: AppColors.surface,
             contentPadding: const EdgeInsets.symmetric(vertical: 16),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: primaryColor, width: 1.5),
-            ),
-            errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Colors.red, width: 1),
-            ),
+            enabledBorder: outline(AppColors.border),
+            focusedBorder: outline(AppColors.primary, 1.5),
+            errorBorder: outline(AppColors.danger),
+            focusedErrorBorder: outline(AppColors.danger, 1.5),
           ),
           validator: (value) {
             if (value == null || value.isEmpty) {

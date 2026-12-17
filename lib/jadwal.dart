@@ -748,10 +748,16 @@ class _JadwalPageState extends State<JadwalPage> {
   }
 
   Future<void> _openAddAppointment() async {
-    await Navigator.push(
+    final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (context) => const TambahJadwalKontrolPage()),
     );
+
+    // addAppointment pada AppData sudah melakukan fetchAllData().
+    // Refresh tambahan hanya dilakukan bila form berhasil menyimpan.
+    if (result == true && mounted) {
+      await AppData.instance.fetchAllData();
+    }
   }
 }
 
@@ -1181,6 +1187,7 @@ class _TambahJadwalKontrolPageState extends State<TambahJadwalKontrolPage> {
 
   DateTime? _selectedDate;
   TimeOfDay? _selectedTime;
+  bool _isSaving = false;
 
   @override
   void dispose() {
@@ -1271,20 +1278,32 @@ class _TambahJadwalKontrolPageState extends State<TambahJadwalKontrolPage> {
               SizedBox(
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: _saveAppointment,
+                  onPressed: _isSaving ? null : _saveAppointment,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: primaryColor,
+                    disabledBackgroundColor: primaryColor.withAlpha(150),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(13),
                     ),
                   ),
-                  child: const Text(
-                    'Simpan Jadwal Kontrol',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              Colors.white,
+                            ),
+                          ),
+                        )
+                      : const Text(
+                          'Simpan Jadwal Kontrol',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                 ),
               ),
             ],
@@ -1353,6 +1372,9 @@ class _TambahJadwalKontrolPageState extends State<TambahJadwalKontrolPage> {
   // ---------------------------------------------------
 
   Future<void> _saveAppointment() async {
+    // Mencegah penyimpanan berulang ketika tombol ditekan beberapa kali.
+    if (_isSaving) return;
+
     if (!_formKey.currentState!.validate()) {
       return;
     }
@@ -1366,22 +1388,53 @@ class _TambahJadwalKontrolPageState extends State<TambahJadwalKontrolPage> {
       return;
     }
 
+    // Pastikan tanggal kontrol bukan tanggal yang sudah lewat.
+    final today = DateUtils.dateOnly(DateTime.now());
+    final appointmentDate = DateUtils.dateOnly(_selectedDate!);
+
+    if (appointmentDate.isBefore(today)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Tanggal kontrol tidak boleh sebelum hari ini.'),
+        ),
+      );
+      return;
+    }
+
     final time =
         '${_selectedTime!.hour.toString().padLeft(2, '0')}:'
         '${_selectedTime!.minute.toString().padLeft(2, '0')}';
 
-    // Menunggu data benar-benar masuk ke database sebelum layar ditutup
-    await AppData.instance.addAppointment(
-      doctor: _doctorController.text.trim(),
-      hospital: _hospitalController.text.trim(),
-      location: _locationController.text.trim(),
-      date: _selectedDate!,
-      time: time,
-      note: _noteController.text.trim(),
-    );
+    setState(() {
+      _isSaving = true;
+    });
 
-    if (mounted) {
-      Navigator.pop(context);
+    try {
+      // Tunggu sampai proses insert dan refresh data selesai.
+      await AppData.instance.addAppointment(
+        doctor: _doctorController.text.trim(),
+        hospital: _hospitalController.text.trim(),
+        location: _locationController.text.trim(),
+        date: appointmentDate,
+        time: time,
+        note: _noteController.text.trim(),
+      );
+
+      if (mounted) {
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Jadwal kontrol gagal disimpan: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
+      }
     }
   }
 

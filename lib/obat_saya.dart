@@ -31,109 +31,72 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFF8F9FA),
       appBar: const CustomPageTitle(title: 'Obat Saya', showBackButton: false),
-      body: PageBody(
-        padding: EdgeInsets.zero,
-        child: ListenableBuilder(
-          listenable: AppData.instance,
-          builder: (context, child) {
-            final medicines = AppData.instance.medicines;
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: ListenableBuilder(
+            listenable: AppData.instance,
+            builder: (context, child) {
+              final medicines = AppData.instance.medicines;
 
-            final activeMedicines = medicines
-                .where((medicine) => medicine.isActive)
-                .toList();
+              final activeMedicines = medicines
+                  .where((medicine) => medicine.isActive)
+                  .toList();
 
-            final completedMedicines = medicines
-                .where((medicine) => !medicine.isActive)
-                .toList();
+              final completedMedicines = medicines
+                  .where((medicine) => !medicine.isActive)
+                  .toList();
 
-            final selectedMedicines = _selectedTab == 0
-                ? activeMedicines
-                : completedMedicines;
+              final selectedMedicines = _selectedTab == 0
+                  ? activeMedicines
+                  : completedMedicines;
 
-            final filteredMedicines = selectedMedicines
-                .where(
-                  (medicine) => medicine.name.toLowerCase().contains(
-                    _searchQuery.toLowerCase(),
-                  ),
-                )
-                .toList();
-
-            return Stack(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 10),
-
-                      // SEARCH BAR
-                      _buildSearchBar(),
-
-                      const SizedBox(height: 16),
-
-                      // TAB AKTIF DAN SELESAI
-                      _buildTabToggle(
-                        activeCount: activeMedicines.length,
-                        completedCount: completedMedicines.length,
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      // DAFTAR OBAT
-                      Expanded(
-                        child: filteredMedicines.isEmpty
-                            ? _buildEmptyState()
-                            : ListView.builder(
-                                padding: const EdgeInsets.only(bottom: 90),
-                                itemCount: filteredMedicines.length,
-                                itemBuilder: (context, index) {
-                                  final medicine = filteredMedicines[index];
-
-                                  return _buildMedicineCard(medicine: medicine);
-                                },
-                              ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // TOMBOL TAMBAH OBAT
-                Positioned(
-                  bottom: 20,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: SizedBox(
-                      width: 200,
-                      height: 50,
-                      child: ElevatedButton.icon(
-                        onPressed: _openAddMedicinePage,
-                        icon: const Icon(Icons.add, color: Colors.white),
-                        label: const Text(
-                          'Tambah Obat',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: primaryColor,
-                          elevation: 3,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(25),
-                          ),
-                        ),
-                      ),
+              final filteredMedicines = selectedMedicines
+                  .where(
+                    (medicine) => medicine.name.toLowerCase().contains(
+                      _searchQuery.toLowerCase(),
                     ),
+                  )
+                  .toList();
+
+              return Column(
+                children: [
+                  const SizedBox(height: 12),
+
+                  _buildTabToggle(
+                    activeCount: activeMedicines.length,
+                    completedCount: completedMedicines.length,
                   ),
-                ),
-              ],
-            );
-          },
+
+                  const SizedBox(height: 18),
+
+                  _buildSearchBar(),
+
+                  const SizedBox(height: 16),
+
+                  Expanded(
+                    child: filteredMedicines.isEmpty
+                        ? _buildEmptyState()
+                        : ListView.builder(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            itemCount: filteredMedicines.length,
+                            itemBuilder: (context, index) {
+                              return _buildMedicineCard(
+                                medicine: filteredMedicines[index],
+                              );
+                            },
+                          ),
+                  ),
+
+                  _buildPrimaryButton(),
+
+                  const SizedBox(height: 12),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -144,6 +107,11 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
   // ===================================================
 
   Widget _buildSearchBar() {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: Colors.grey.shade200),
+    );
+
     return TextField(
       controller: _searchController,
       onChanged: (value) {
@@ -169,16 +137,9 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
         filled: true,
         fillColor: Colors.white,
         contentPadding: const EdgeInsets.symmetric(vertical: 12),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.grey.shade300),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.grey.shade300),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+        border: border,
+        enabledBorder: border,
+        focusedBorder: border.copyWith(
           borderSide: const BorderSide(color: primaryColor, width: 1.5),
         ),
       ),
@@ -194,47 +155,46 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
     required int completedCount,
   }) {
     return Container(
-      height: 44,
+      height: 46,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(25),
-        border: Border.all(color: Colors.grey.shade300),
+        border: Border.all(color: Colors.grey.shade200),
       ),
       child: Row(
         children: [
-          Expanded(
-            child: _buildTabItem(title: 'Aktif ($activeCount)', index: 0),
-          ),
-          Expanded(
-            child: _buildTabItem(title: 'Selesai ($completedCount)', index: 1),
-          ),
+          _buildTabItem('Aktif ($activeCount)', 0),
+          _buildTabItem('Selesai ($completedCount)', 1),
         ],
       ),
     );
   }
 
-  Widget _buildTabItem({required String title, required int index}) {
+  Widget _buildTabItem(String title, int index) {
     final isSelected = _selectedTab == index;
 
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _selectedTab = index;
-        });
-      },
-      child: Container(
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: isSelected ? primaryColor : Colors.transparent,
-          borderRadius: BorderRadius.circular(25),
-        ),
-        child: Text(
-          title,
-          style: TextStyle(
-            color: isSelected ? Colors.white : Colors.grey[700],
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          setState(() {
+            _selectedTab = index;
+          });
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: isSelected ? primaryColor : Colors.transparent,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Text(
+            title,
+            style: TextStyle(
+              color: isSelected ? Colors.white : Colors.grey[700],
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
           ),
         ),
       ),
@@ -253,34 +213,32 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.grey.shade200),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withAlpha(10),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
+            color: Colors.black.withAlpha(8),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
           ),
         ],
       ),
       child: Row(
         children: [
           Container(
-            width: 50,
-            height: 50,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F5),
-              borderRadius: BorderRadius.circular(12),
+              color: const Color(0xFFE8F5F2),
+              borderRadius: BorderRadius.circular(11),
             ),
             child: Icon(
-              Icons.medication_rounded,
-              color: isLowStock ? const Color(0xFFF5A623) : Colors.grey[500],
-              size: 30,
+              Icons.medication_outlined,
+              color: isLowStock ? const Color(0xFFF5A623) : primaryColor,
+              size: 24,
             ),
           ),
-
-          const SizedBox(width: 12),
-
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -288,7 +246,7 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
                 Text(
                   medicine.name,
                   style: const TextStyle(
-                    fontSize: 14,
+                    fontSize: 13,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -307,34 +265,25 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
               ],
             ),
           ),
-
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: medicine.isActive
-                      ? primaryColor.withAlpha(25)
-                      : Colors.grey.shade200,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  medicine.isActive ? 'Aktif' : 'Selesai',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: medicine.isActive ? primaryColor : Colors.grey[700],
-                  ),
-                ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: medicine.isActive
+                  ? primaryColor.withAlpha(25)
+                  : Colors.grey.shade200,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              medicine.isActive ? 'Aktif' : 'Selesai',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                color: medicine.isActive ? primaryColor : Colors.grey[700],
               ),
-              const SizedBox(height: 10),
-              Icon(Icons.chevron_right, color: Colors.grey[400], size: 20),
-            ],
+            ),
           ),
+          const SizedBox(width: 6),
+          Icon(Icons.chevron_right, color: Colors.grey[400], size: 20),
         ],
       ),
     );
@@ -358,14 +307,15 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
   // ===================================================
 
   Widget _buildEmptyState() {
+    final isSearching = _searchQuery.isNotEmpty;
+
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 50),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              _searchQuery.isNotEmpty
+              isSearching
                   ? Icons.search_off_rounded
                   : Icons.medication_outlined,
               size: 55,
@@ -373,21 +323,56 @@ class _ObatSayaPageState extends State<ObatSayaPage> {
             ),
             const SizedBox(height: 12),
             Text(
-              _searchQuery.isNotEmpty
+              isSearching
                   ? 'Obat tidak ditemukan'
                   : _selectedTab == 0
                   ? 'Belum ada obat aktif'
                   : 'Belum ada obat yang selesai',
-              style: TextStyle(color: Colors.grey[600], fontSize: 14),
+              style: TextStyle(
+                color: Colors.grey[700],
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+              ),
             ),
-            if (_searchQuery.isEmpty && _selectedTab == 0) ...[
-              const SizedBox(height: 6),
+            if (!isSearching && _selectedTab == 0) ...[
+              const SizedBox(height: 5),
               Text(
                 'Tekan Tambah Obat untuk memulai.',
+                textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.grey[500], fontSize: 12),
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+
+  // ===================================================
+  // TOMBOL UTAMA (sama dengan halaman Jadwal)
+  // ===================================================
+
+  Widget _buildPrimaryButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: 49,
+      child: ElevatedButton.icon(
+        onPressed: _openAddMedicinePage,
+        icon: const Icon(Icons.add, color: Colors.white),
+        label: const Text(
+          'Tambah Obat',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: primaryColor,
+          elevation: 1,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(25),
+          ),
         ),
       ),
     );
@@ -426,7 +411,7 @@ class _TambahObatPageState extends State<TambahObatPage> {
   final _minimumStockController = TextEditingController();
 
   String _selectedType = 'Tablet';
-  bool _isLoading = false; // <-- TAMBAHAN: State buat loading
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -459,7 +444,7 @@ class _TambahObatPageState extends State<TambahObatPage> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.camera_alt_outlined,
                       color: primaryColor,
                       size: 32,
@@ -554,12 +539,11 @@ class _TambahObatPageState extends State<TambahObatPage> {
               SizedBox(
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: _isLoading ? null : _saveMedicine, // Handle loading
+                  onPressed: _isLoading ? null : _saveMedicine,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: primaryColor,
-                    elevation: 2,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(13),
                     ),
                   ),
                   child: _isLoading
@@ -575,7 +559,6 @@ class _TambahObatPageState extends State<TambahObatPage> {
                           'Simpan Obat',
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 15,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -590,10 +573,6 @@ class _TambahObatPageState extends State<TambahObatPage> {
     );
   }
 
-  // ===================================================
-  // LABEL FORM
-  // ===================================================
-
   Widget _buildLabel(String label) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -607,10 +586,6 @@ class _TambahObatPageState extends State<TambahObatPage> {
       ),
     );
   }
-
-  // ===================================================
-  // TEXT FIELD
-  // ===================================================
 
   Widget _buildTextField({
     required TextEditingController controller,
@@ -643,29 +618,27 @@ class _TambahObatPageState extends State<TambahObatPage> {
   }
 
   InputDecoration _inputDecoration({required String hint}) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(11),
+      borderSide: BorderSide(color: Colors.grey.shade300),
+    );
+
     return InputDecoration(
       hintText: hint,
       hintStyle: TextStyle(color: Colors.grey[400], fontSize: 12),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 14),
       filled: true,
       fillColor: Colors.white,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(11),
-        borderSide: BorderSide(color: Colors.grey.shade300),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(11),
-        borderSide: BorderSide(color: Colors.grey.shade300),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(11),
+      border: border,
+      enabledBorder: border,
+      focusedBorder: border.copyWith(
         borderSide: const BorderSide(color: primaryColor, width: 1.5),
       ),
     );
   }
 
   // ===================================================
-  // SIMPAN DATA OBAT (PERBAIKAN: pakai async & await)
+  // SIMPAN DATA OBAT
   // ===================================================
 
   Future<void> _saveMedicine() async {
@@ -702,8 +675,9 @@ class _TambahObatPageState extends State<TambahObatPage> {
       );
 
       if (mounted) {
+        final messenger = ScaffoldMessenger.of(context);
         Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           const SnackBar(
             content: Text('Obat berhasil ditambahkan.'),
             backgroundColor: primaryColor,

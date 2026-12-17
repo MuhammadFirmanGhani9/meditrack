@@ -1,46 +1,53 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-const Color primaryColor = Color(0xFF1E9E8E);
+import 'main.dart' show AppColors, AppRadius;
 
+/// Dipertahankan agar referensi dari file lain tetap berfungsi.
+const Color primaryColor = AppColors.primary;
+
+/// Halaman untuk menghubungkan akun caregiver dan care recipient.
 class LinkPage extends StatefulWidget {
-  final String currentUserRole; // 'caregiver' atau 'care_recipient'
+  /// 'caregiver' atau 'care_recipient'.
+  final String currentUserRole;
 
   const LinkPage({super.key, required this.currentUserRole});
 
+  /// Mengembalikan state halaman.
   @override
   State<LinkPage> createState() => _LinkPageState();
 }
 
 class _LinkPageState extends State<LinkPage> {
+  static const double _maxContentWidth = 640;
+
   final _supabase = Supabase.instance.client;
-  
+
   bool _isLoading = true;
   List<Map<String, dynamic>> _pendingRequests = [];
   List<Map<String, dynamic>> _searchResults = [];
-  
+
   // State untuk pencarian
   bool _isSearching = false;
   bool _hasSearched = false;
   final TextEditingController _searchController = TextEditingController();
 
-  // Cek apakah user sekarang Caregiver atau Recipient
   bool get _isCaregiver => widget.currentUserRole == 'caregiver';
-  
+
   // Kebalikan role untuk mencari
   String get _targetRole => _isCaregiver ? 'care_recipient' : 'caregiver';
 
+  /// Memuat permintaan pending saat halaman dibuka.
   @override
   void initState() {
     super.initState();
     _fetchPendingRequests();
   }
 
-  // 1. Ambil data permintaan yang masuk (status: pending)
+  /// Mengambil relasi berstatus pending beserta profil pihak lainnya.
   Future<void> _fetchPendingRequests() async {
     final userId = _supabase.auth.currentUser!.id;
     try {
-      // Tarik data relasi dulu
       final data = await _supabase
           .from('care_relationships')
           .select()
@@ -49,20 +56,18 @@ class _LinkPageState extends State<LinkPage> {
 
       List<Map<String, dynamic>> requestsWithProfile = [];
 
-      // Looping buat narik profil user yang ngirim request
       for (var req in data) {
-        final targetId = _isCaregiver ? req['care_recipient_id'] : req['caregiver_id'];
-        
+        final targetId = _isCaregiver
+            ? req['care_recipient_id']
+            : req['caregiver_id'];
+
         final profile = await _supabase
             .from('profiles')
             .select('name, phone')
             .eq('id', targetId)
             .single();
 
-        requestsWithProfile.add({
-          ...req,
-          'profile_data': profile, // Simpan data profil di sini
-        });
+        requestsWithProfile.add({...req, 'profile_data': profile});
       }
 
       if (mounted) {
@@ -77,13 +82,14 @@ class _LinkPageState extends State<LinkPage> {
     }
   }
 
-  // 2. Fungsi untuk menyensor Teks
+  /// Mengembalikan [name] yang disensor (huruf pertama dan terakhir).
   String _sensorName(String name) {
     if (name.isEmpty) return '***';
     if (name.length <= 2) return '${name[0]}***${name[name.length - 1]}';
     return '${name[0]}***${name[name.length - 1]}';
   }
 
+  /// Mengembalikan [phone] yang disensor (4 digit awal dan 2 digit akhir).
   String _sensorPhone(String phone) {
     if (phone.isEmpty || phone == '-') return '******';
     final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
@@ -93,7 +99,7 @@ class _LinkPageState extends State<LinkPage> {
     return '$start******$end';
   }
 
-  // 3. Fungsi Cari Pengguna
+  /// Mencari maksimal 5 profil berperan lawan yang email-nya memuat [query].
   Future<void> _searchUser(String query) async {
     if (query.isEmpty) return;
     setState(() {
@@ -122,10 +128,10 @@ class _LinkPageState extends State<LinkPage> {
     }
   }
 
-  // 4. Fungsi Kirim Permintaan (Status: Pending)
+  /// Mengirim permintaan pending ke pengguna [targetUserId].
   Future<void> _sendRequest(String targetUserId) async {
     final myId = _supabase.auth.currentUser!.id;
-    
+
     try {
       final caregiverId = _isCaregiver ? myId : targetUserId;
       final careRecipientId = _isCaregiver ? targetUserId : myId;
@@ -137,8 +143,9 @@ class _LinkPageState extends State<LinkPage> {
       });
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Permintaan terkirim! Menunggu konfirmasi.'), backgroundColor: primaryColor),
+        _showMessage(
+          'Permintaan terkirim! Menunggu konfirmasi.',
+          AppColors.primaryDark,
         );
         setState(() {
           _searchResults = [];
@@ -147,15 +154,11 @@ class _LinkPageState extends State<LinkPage> {
         });
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal: $e'), backgroundColor: Colors.red),
-        );
-      }
+      _showMessage('Gagal: $e', AppColors.danger);
     }
   }
 
-  // 5. Fungsi Konfirmasi (Terima Link)
+  /// Mengaktifkan relasi [relationshipId] lalu memuat ulang daftar.
   Future<void> _confirmRequest(int relationshipId) async {
     try {
       await _supabase
@@ -164,159 +167,282 @@ class _LinkPageState extends State<LinkPage> {
           .eq('id', relationshipId);
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Akun berhasil dihubungkan!'), backgroundColor: primaryColor),
-        );
-        _fetchPendingRequests(); // Refresh list
+        _showMessage('Akun berhasil dihubungkan!', AppColors.primaryDark);
+        _fetchPendingRequests();
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal: $e'), backgroundColor: Colors.red),
-        );
-      }
+      _showMessage('Gagal: $e', AppColors.danger);
     }
   }
 
+  /// Menampilkan snackbar [message] berlatar [color] bila halaman masih aktif.
+  void _showMessage(String message, Color color) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message), backgroundColor: color));
+  }
+
+  /// Membangun halaman: permintaan pending, lalu pencarian akun.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Hubungkan Akun'),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        elevation: 0,
+        title: const Text(
+          'Hubungkan Akun',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+        ),
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // BAGIAN 1: PERMINTAAN MASUK (Yang minta konfirmasi)
-                  if (_pendingRequests.isNotEmpty) ...[
-                    const Text('Permintaan Menghubungkan', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 12),
-                    ..._pendingRequests.map((req) {
-                      final profile = req['profile_data'] ?? {}; // <-- Ambil dari data manual join
-                      final name = profile['name'] ?? 'Pengguna';
-                      final phone = profile['phone'] ?? '-';
-                      
-                      return Card(
-                        elevation: 0,
-                        margin: const EdgeInsets.only(bottom: 10),
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: primaryColor.withValues(alpha: 0.1),
-                            child: const Icon(Icons.person, color: primaryColor),
-                          ),
-                          title: Text(name),
-                          subtitle: Text(phone),
-                          trailing: ElevatedButton(
-                            onPressed: () => _confirmRequest(req['id']),
-                            style: ElevatedButton.styleFrom(backgroundColor: primaryColor),
-                            child: const Text('Konfirmasi', style: TextStyle(color: Colors.white)),
+          ? const Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            )
+          : SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: _maxContentWidth,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_pendingRequests.isNotEmpty) ...[
+                          _buildSectionTitle('Permintaan Menghubungkan'),
+                          const SizedBox(height: 12),
+                          ..._pendingRequests.map(_buildPendingCard),
+                          const SizedBox(height: 20),
+                        ],
+                        _buildSectionTitle(
+                          _isCaregiver
+                              ? 'Cari Care Recipient'
+                              : 'Cari Caregiver',
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Gunakan email untuk mencari. Data yang tampil disensor demi privasi.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.5,
+                            color: AppColors.textSecondary,
                           ),
                         ),
-                      );
-                    }).toList(),
-                    const Divider(height: 40),
-                  ],
-
-                  // BAGIAN 2: PENCARIAN AKUN
-                  Text(_isCaregiver ? 'Cari Care Recipient' : 'Cari Caregiver', 
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 5),
-                  Text('Gunakan email untuk mencari. Data yang tampil disensor demi privasi.',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-                  const SizedBox(height: 15),
-
-                  // Search Bar
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _searchController,
-                          decoration: InputDecoration(
-                            hintText: 'Ketik email target...',
-                            prefixIcon: const Icon(Icons.search),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            filled: true,
-                            fillColor: Colors.white,
-                          ),
-                          onSubmitted: _searchUser,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      SizedBox(
-                        height: 50,
-                        child: ElevatedButton(
-                          onPressed: _isSearching ? null : () => _searchUser(_searchController.text),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: primaryColor,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                          child: _isSearching 
-                              ? const CircularProgressIndicator(color: Colors.white)
-                              : const Text('Cari', style: TextStyle(color: Colors.white)),
-                        ),
-                      )
-                    ],
+                        const SizedBox(height: 16),
+                        _buildSearchBar(),
+                        const SizedBox(height: 16),
+                        if (_hasSearched &&
+                            !_isSearching &&
+                            _searchResults.isEmpty)
+                          _buildNotFound(),
+                        ..._searchResults.map(_buildResultCard),
+                      ],
+                    ),
                   ),
-
-                  const SizedBox(height: 20),
-
-                  // Hasil Pencarian
-                  if (_hasSearched && _searchResults.isEmpty)
-                    const Center(child: Text('Akun tidak ditemukan.', style: TextStyle(color: Colors.grey))),
-
-                  ..._searchResults.map((user) {
-                    return Card(
-                      elevation: 0,
-                      margin: const EdgeInsets.only(bottom: 10),
-                      shape: RoundedRectangleBorder(
-                        side: BorderSide(color: Colors.grey.shade300),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(15),
-                        child: Row(
-                          children: [
-                            CircleAvatar(
-                              backgroundColor: Colors.grey[200],
-                              child: Icon(Icons.person, color: Colors.grey[500]),
-                            ),
-                            const SizedBox(width: 15),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  // DATA DISENSOR
-                                  Text(_sensorName(user['name'] ?? ''), style: const TextStyle(fontWeight: FontWeight.bold)),
-                                  const SizedBox(height: 4),
-                                  Text('Telp: ${_sensorPhone(user['phone'] ?? '')}', style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-                                ],
-                              ),
-                            ),
-                            ElevatedButton(
-                              onPressed: () => _sendRequest(user['id']),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: primaryColor,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                              ),
-                              child: const Text('Hubungkan'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ],
+                ),
               ),
             ),
+    );
+  }
+
+  /// Mengembalikan judul seksi berisi [title].
+  Widget _buildSectionTitle(String title) {
+    return Text(
+      title,
+      style: const TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textPrimary,
+      ),
+    );
+  }
+
+  /// Mengembalikan kartu untuk satu permintaan pending [req].
+  Widget _buildPendingCard(Map<String, dynamic> req) {
+    final profile = req['profile_data'] ?? {};
+
+    return _PersonCard(
+      name: profile['name'] ?? 'Pengguna',
+      detail: profile['phone'] ?? '-',
+      actionLabel: 'Konfirmasi',
+      onAction: () => _confirmRequest(req['id']),
+    );
+  }
+
+  /// Mengembalikan kartu hasil pencarian [user] dengan data disensor.
+  Widget _buildResultCard(Map<String, dynamic> user) {
+    return _PersonCard(
+      name: _sensorName(user['name'] ?? ''),
+      detail: 'Telp: ${_sensorPhone(user['phone'] ?? '')}',
+      actionLabel: 'Hubungkan',
+      onAction: () => _sendRequest(user['id']),
+    );
+  }
+
+  /// Mengembalikan kolom pencarian email beserta tombol "Cari".
+  Widget _buildSearchBar() {
+    OutlineInputBorder outline(Color color, [double width = 1]) {
+      return OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        borderSide: BorderSide(color: color, width: width),
+      );
+    }
+
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _searchController,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.search,
+            style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
+            decoration: InputDecoration(
+              hintText: 'Ketik email target...',
+              hintStyle: const TextStyle(color: AppColors.textMuted),
+              prefixIcon: const Icon(
+                Icons.search_rounded,
+                color: AppColors.textSecondary,
+              ),
+              filled: true,
+              fillColor: AppColors.surface,
+              contentPadding: const EdgeInsets.symmetric(vertical: 16),
+              enabledBorder: outline(AppColors.border),
+              focusedBorder: outline(AppColors.primary, 1.5),
+            ),
+            onSubmitted: _searchUser,
+          ),
+        ),
+        const SizedBox(width: 8),
+        FilledButton(
+          onPressed: _isSearching
+              ? null
+              : () => _searchUser(_searchController.text),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.primaryDark,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: AppColors.primaryDark,
+            minimumSize: const Size(72, 52),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
+          ),
+          child: _isSearching
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 2,
+                  ),
+                )
+              : const Text('Cari'),
+        ),
+      ],
+    );
+  }
+
+  /// Mengembalikan pesan saat pencarian tidak menemukan akun.
+  Widget _buildNotFound() {
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 24),
+      child: Column(
+        children: [
+          Icon(
+            Icons.person_search_rounded,
+            size: 32,
+            color: AppColors.textMuted,
+          ),
+          SizedBox(height: 8),
+          Text(
+            'Akun tidak ditemukan.',
+            style: TextStyle(color: AppColors.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Kartu satu pengguna: avatar, nama, detail, dan satu tombol aksi.
+class _PersonCard extends StatelessWidget {
+  /// Nama yang ditampilkan.
+  final String name;
+
+  /// Keterangan di bawah nama.
+  final String detail;
+
+  /// Teks tombol aksi.
+  final String actionLabel;
+
+  /// Aksi saat tombol ditekan.
+  final VoidCallback onAction;
+
+  const _PersonCard({
+    required this.name,
+    required this.detail,
+    required this.actionLabel,
+    required this.onAction,
+  });
+
+  /// Mengembalikan kartu berbingkai tipis.
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          const CircleAvatar(
+            backgroundColor: AppColors.primarySoft,
+            child: Icon(Icons.person_rounded, color: AppColors.primaryDark),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  detail,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: onAction,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primaryDark,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.control),
+              ),
+            ),
+            child: Text(actionLabel),
+          ),
+        ],
+      ),
     );
   }
 }

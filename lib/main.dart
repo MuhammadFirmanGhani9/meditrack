@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart'; // <-- Tambahan untuk Supabase
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'widget.dart';
 import 'obat_saya.dart';
@@ -15,27 +15,72 @@ import 'app_data.dart';
 const String supabaseUrl = 'https://hmlnyjgydmrnrmpnuvju.supabase.co';
 const String supabaseKey = 'sb_publishable_BAeBy36vyEcd98E0TaWYuQ_-lADnBma';
 
+/// Titik masuk aplikasi.
+///
+/// Menginisialisasi binding Flutter dan koneksi Supabase sebelum
+/// menjalankan [MediTrackApp].
 void main() async {
-  // Wajib dipanggil sebelum inisialisasi async
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Inisialisasi koneksi ke Supabase
-  await Supabase.initialize(
-    url: supabaseUrl,
-    anonKey: supabaseKey, 
-  );
+  await Supabase.initialize(url: supabaseUrl, anonKey: supabaseKey);
 
   runApp(const MediTrackApp());
+}
+
+// =====================================================
+// DESIGN TOKEN
+// =====================================================
+
+/// Palet warna aplikasi.
+///
+/// Warna dasar (primary, background, surface) dipertahankan dari versi
+/// sebelumnya. Warna lain diturunkan dari primary agar serasi.
+class AppColors {
+  AppColors._();
+
+  // --- Warna dasar (dipertahankan) ---
+  static const Color primary = Color(0xFF1E9E8E);
+  static const Color background = Color(0xFFF7F9FA);
+  static const Color surface = Colors.white;
+
+  // --- Turunan primary ---
+  static const Color primaryDark = Color(0xFF147A6E); // kontras teks putih
+  static const Color primarySoft = Color(0xFFE5F5F1); // latar ikon/tile aktif
+
+  // --- Netral ---
+  static const Color border = Color(0xFFE4EAEA);
+  static const Color textPrimary = Color(0xFF202B2A);
+  static const Color textSecondary = Color(0xFF5B6867);
+  static const Color textMuted = Color(0xFF8A9695);
+
+  // --- Status ---
+  static const Color warning = Color(0xFFC2410C);
+  static const Color warningSoft = Color(0xFFFFF3E7);
+  static const Color info = Color(0xFF2563EB);
+  static const Color infoSoft = Color(0xFFEAF2FE);
+  static const Color amber = Color(0xFFB45309);
+  static const Color amberSoft = Color(0xFFFFF4E3);
+  static const Color danger = Color(0xFFDC2626);
+}
+
+/// Skala ukuran yang dipakai konsisten di seluruh halaman Beranda.
+class AppRadius {
+  AppRadius._();
+
+  static const double card = 16;
+  static const double control = 12;
 }
 
 // =====================================================
 // APLIKASI UTAMA
 // =====================================================
 
+/// Root aplikasi: mengatur tema Material 3 dan halaman awal ([AuthPage]).
 class MediTrackApp extends StatelessWidget {
   const MediTrackApp({super.key});
 
-  static const Color primaryColor = Color(0xFF1E9E8E);
+  /// Dipertahankan agar referensi dari file lain tetap berfungsi.
+  static const Color primaryColor = AppColors.primary;
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +89,7 @@ class MediTrackApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF7F9FA),
+        scaffoldBackgroundColor: AppColors.background,
         primaryColor: primaryColor,
         fontFamily: 'Poppins',
         colorScheme: ColorScheme.fromSeed(
@@ -52,8 +97,8 @@ class MediTrackApp extends StatelessWidget {
           primary: primaryColor,
         ),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.white,
-          foregroundColor: Colors.black87,
+          backgroundColor: AppColors.surface,
+          foregroundColor: AppColors.textPrimary,
           elevation: 0,
           surfaceTintColor: Colors.transparent,
         ),
@@ -67,6 +112,7 @@ class MediTrackApp extends StatelessWidget {
 // NAVIGASI UTAMA
 // =====================================================
 
+/// Kerangka navigasi bawah yang menampung lima halaman utama.
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({super.key});
 
@@ -77,6 +123,7 @@ class MainNavigationScreen extends StatefulWidget {
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _currentIndex = 0;
 
+  /// Berpindah tab. Indeks di luar 0..4 diabaikan.
   void _navigateTo(int index) {
     if (index < 0 || index > 4) return;
 
@@ -96,7 +143,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F9FA),
+      backgroundColor: AppColors.background,
       body: IndexedStack(index: _currentIndex, children: _pages),
       bottomNavigationBar: CustomBottomNavBar(
         currentIndex: _currentIndex,
@@ -110,6 +157,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 // HALAMAN BERANDA
 // =====================================================
 
+/// Halaman Beranda: ringkasan kepatuhan, jadwal obat hari ini, dan peringatan.
+///
+/// [onNavigate] dipanggil dengan indeks tab tujuan.
 class BerandaPage extends StatefulWidget {
   final Function(int) onNavigate;
 
@@ -120,8 +170,7 @@ class BerandaPage extends StatefulWidget {
 }
 
 class _BerandaPageState extends State<BerandaPage> {
-  static const Color primaryColor = Color(0xFF1E9E8E);
-  static const Color backgroundColor = Color(0xFFF7F9FA);
+  static const double _maxContentWidth = 640;
 
   final AppData appData = AppData.instance;
   String _userName = 'Memuat...';
@@ -132,28 +181,28 @@ class _BerandaPageState extends State<BerandaPage> {
     _fetchUserProfile();
   }
 
-  // Ambil nama dari tabel profiles sesuai user yang sedang login
+  /// Mengambil nama pengguna dari tabel `profiles` sesuai akun yang login.
   Future<void> _fetchUserProfile() async {
     final user = Supabase.instance.client.auth.currentUser;
-    if (user != null) {
-      try {
-        final data = await Supabase.instance.client
-            .from('profiles')
-            .select('name')
-            .eq('id', user.id)
-            .single();
-        
-        if (mounted) {
-          setState(() {
-            _userName = data['name'] ?? 'Pengguna';
-          });
-        }
-      } catch (e) {
-        if (mounted) {
-          setState(() {
-            _userName = 'Pengguna';
-          });
-        }
+    if (user == null) return;
+
+    try {
+      final data = await Supabase.instance.client
+          .from('profiles')
+          .select('name')
+          .eq('id', user.id)
+          .single();
+
+      if (mounted) {
+        setState(() {
+          _userName = data['name'] ?? 'Pengguna';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _userName = 'Pengguna';
+        });
       }
     }
   }
@@ -162,6 +211,7 @@ class _BerandaPageState extends State<BerandaPage> {
   // FUNGSI TANGGAL DAN WAKTU
   // ---------------------------------------------------
 
+  /// Menggabungkan tanggal dan jam (format "HH:mm") sebuah jadwal obat.
   DateTime _getScheduleDateTime(MedicineSchedule schedule) {
     final parts = schedule.time.split(':');
 
@@ -174,15 +224,27 @@ class _BerandaPageState extends State<BerandaPage> {
     );
   }
 
+  /// Format tanggal pendek, contoh: `18 Des 2026`.
   String _formatDate(DateTime date) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
 
     return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
+  /// Nama hari singkat, contoh: `Jum`.
   String _formatDay(DateTime date) {
     const days = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
     return days[date.weekday - 1];
@@ -282,27 +344,28 @@ class _BerandaPageState extends State<BerandaPage> {
       animation: appData,
       builder: (context, child) {
         return SafeArea(
-          child: Container(
-            color: backgroundColor,
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 25),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHeader(context),
-                  const SizedBox(height: 24),
-                  _buildAdherenceCard(),
-                  const SizedBox(height: 17),
-                  _buildStatsRow(),
-                  const SizedBox(height: 26),
-                  _buildScheduleHeader(),
-                  const SizedBox(height: 14),
-                  _buildTodaySchedules(),
-                  const SizedBox(height: 22),
-                  _buildWarningCards(),
-                  const SizedBox(height: 15),
-                ],
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildHeader(context),
+                    const SizedBox(height: 24),
+                    _buildAdherenceCard(),
+                    const SizedBox(height: 16),
+                    _buildStatsRow(),
+                    const SizedBox(height: 28),
+                    _buildScheduleHeader(),
+                    const SizedBox(height: 12),
+                    _buildTodaySchedules(),
+                    const SizedBox(height: 20),
+                    _buildWarningCards(),
+                  ],
+                ),
               ),
             ),
           ),
@@ -315,177 +378,116 @@ class _BerandaPageState extends State<BerandaPage> {
   // HEADER
   // ===================================================
 
+  /// Header berisi avatar, sapaan nama, tombol notifikasi, dan tombol keluar.
   Widget _buildHeader(BuildContext context) {
+    final hasPending = _todaySchedules.any((item) => !item.isTaken);
+
     return Row(
       children: [
-        Container(
-          width: 49,
-          height: 49,
-          decoration: BoxDecoration(
-            color: const Color(0xFFE5F5F1),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: const Icon(
-            Icons.person_rounded,
-            color: primaryColor,
-            size: 30,
-          ),
+        const _IconBadge(
+          icon: Icons.person_rounded,
+          color: AppColors.primary,
+          background: AppColors.primarySoft,
+          size: 48,
+          iconSize: 28,
+          radius: 16,
         ),
-
         const SizedBox(width: 12),
-
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
                 'Halo,',
-                style: TextStyle(fontSize: 12, color: Colors.black54),
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 2),
               Text(
-                '$_userName 👋',
+                _userName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF202B2A),
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
                 ),
               ),
             ],
           ),
         ),
-
-        // Ikon Notifikasi
-        Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () => _showNotifications(context),
-            child: Container(
-              width: 45,
-              height: 45,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  const Icon(
-                    Icons.notifications_none_rounded,
-                    color: Colors.black87,
-                    size: 25,
-                  ),
-                  if (_todaySchedules.any((item) => !item.isTaken))
-                    Positioned(
-                      right: 10,
-                      top: 9,
-                      child: Container(
-                        width: 9,
-                        height: 9,
-                        decoration: const BoxDecoration(
-                          color: Colors.red,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
+        _SquareIconButton(
+          icon: Icons.notifications_none_rounded,
+          tooltip: 'Notifikasi',
+          showBadge: hasPending,
+          onTap: () => _showNotifications(context),
         ),
-        
         const SizedBox(width: 8),
-
-        // Ikon Logout
-        Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () async {
-              await Supabase.instance.client.auth.signOut();
-              if (context.mounted) {
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(builder: (context) => const AuthPage()),
-                  (route) => false,
-                );
-              }
-            },
-            child: Container(
-              width: 45,
-              height: 45,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: const Icon(
-                Icons.logout_rounded,
-                color: Colors.redAccent,
-                size: 22,
-              ),
-            ),
-          ),
+        _SquareIconButton(
+          icon: Icons.logout_rounded,
+          tooltip: 'Keluar',
+          iconColor: AppColors.danger,
+          onTap: () => _signOut(context),
         ),
       ],
     );
+  }
+
+  /// Keluar dari akun Supabase lalu kembali ke [AuthPage].
+  Future<void> _signOut(BuildContext context) async {
+    await Supabase.instance.client.auth.signOut();
+    if (context.mounted) {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const AuthPage()),
+        (route) => false,
+      );
+    }
   }
 
   // ===================================================
   // KARTU KEPATUHAN
   // ===================================================
 
+  /// Kartu ringkasan kepatuhan minggu ini (persentase, progres, mini chart).
   Widget _buildAdherenceCard() {
     final percentage = _weeklyAdherence;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(19),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF168E80), Color(0xFF20A795)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: primaryColor.withValues(alpha: 0.18),
-            blurRadius: 15,
-            offset: const Offset(0, 7),
-          ),
-        ],
+        color: AppColors.primaryDark,
+        borderRadius: BorderRadius.circular(AppRadius.card + 4),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Kepatuhan Minggu Ini',
+            'Kepatuhan minggu ini',
             style: TextStyle(
-              color: Colors.white70,
+              color: Colors.white,
               fontSize: 13,
               fontWeight: FontWeight.w500,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
                 '${(percentage * 100).round()}%',
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 36,
-                  fontWeight: FontWeight.bold,
+                  fontSize: 40,
+                  height: 1.1,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const Spacer(),
               _buildMiniChart(),
             ],
           ),
-          const SizedBox(height: 13),
+          const SizedBox(height: 14),
           ClipRRect(
             borderRadius: BorderRadius.circular(20),
             child: LinearProgressIndicator(
@@ -498,13 +500,14 @@ class _BerandaPageState extends State<BerandaPage> {
           const SizedBox(height: 10),
           Text(
             '$_weeklyTaken dari $_weeklyDue jadwal yang sudah jatuh tempo dikonfirmasi',
-            style: const TextStyle(color: Colors.white, fontSize: 11),
+            style: const TextStyle(color: Colors.white, fontSize: 12),
           ),
         ],
       ),
     );
   }
 
+  /// Diagram batang 7 hari terakhir; tinggi batang = rasio obat diminum.
   Widget _buildMiniChart() {
     final now = DateTime.now();
     final today = DateUtils.dateOnly(now);
@@ -529,11 +532,11 @@ class _BerandaPageState extends State<BerandaPage> {
 
     return SizedBox(
       width: 94,
-      height: 43,
+      height: 40,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: values.map((value) {
-          final height = 9 + (value * 28);
+          final height = 8 + (value * 28);
 
           return Expanded(
             child: Padding(
@@ -556,27 +559,28 @@ class _BerandaPageState extends State<BerandaPage> {
   // KARTU STATISTIK
   // ===================================================
 
+  /// Dua kartu statistik: jumlah obat aktif dan jadwal kontrol.
   Widget _buildStatsRow() {
     return Row(
       children: [
         Expanded(
-          child: _buildStatCard(
+          child: _StatTile(
             icon: Icons.medication_rounded,
             count: '$_activeMedicineCount',
-            label: 'Obat Aktif',
-            color: primaryColor,
-            background: const Color(0xFFE5F5F1),
+            label: 'Obat aktif',
+            color: AppColors.primary,
+            background: AppColors.primarySoft,
             onTap: () => widget.onNavigate(1),
           ),
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: _buildStatCard(
+          child: _StatTile(
             icon: Icons.calendar_month_rounded,
             count: '${_upcomingAppointments.length}',
-            label: 'Jadwal Kontrol',
-            color: const Color(0xFFF59E0B),
-            background: const Color(0xFFFFF4E3),
+            label: 'Jadwal kontrol',
+            color: AppColors.amber,
+            background: AppColors.amberSoft,
             onTap: () => widget.onNavigate(2),
           ),
         ),
@@ -584,105 +588,45 @@ class _BerandaPageState extends State<BerandaPage> {
     );
   }
 
-  Widget _buildStatCard({
-    required IconData icon,
-    required String count,
-    required String label,
-    required Color color,
-    required Color background,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.grey.shade200),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: background,
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Icon(icon, color: color, size: 23),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      count,
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      label,
-                      style: TextStyle(fontSize: 10, color: Colors.grey[600]),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   // ===================================================
   // JUDUL JADWAL
   // ===================================================
 
+  /// Judul seksi jadwal hari ini beserta tautan "Lihat semua".
   Widget _buildScheduleHeader() {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Jadwal Obat Hari Ini',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF202B2A),
+        const Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Jadwal obat hari ini',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
               ),
-            ),
-            SizedBox(height: 4),
-            Text(
-              'Jangan lupa konsumsi obat Anda',
-              style: TextStyle(fontSize: 11, color: Colors.black54),
-            ),
-          ],
+              SizedBox(height: 2),
+              Text(
+                'Jangan lupa konsumsi obat Anda',
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
+            ],
+          ),
         ),
-
         TextButton(
           onPressed: () => widget.onNavigate(2),
           style: TextButton.styleFrom(
-            foregroundColor: primaryColor,
+            foregroundColor: AppColors.primaryDark,
+            minimumSize: const Size(48, 40),
             padding: const EdgeInsets.symmetric(horizontal: 8),
           ),
-          child: const Row(
-            children: [
-              Text(
-                'Lihat Semua',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-              ),
-              SizedBox(width: 3),
-              Icon(Icons.arrow_forward_ios_rounded, size: 11),
-            ],
+          child: const Text(
+            'Lihat semua',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
         ),
       ],
@@ -693,33 +637,39 @@ class _BerandaPageState extends State<BerandaPage> {
   // DAFTAR JADWAL HARI INI
   // ===================================================
 
+  /// Daftar jadwal obat hari ini, atau keadaan kosong bila tidak ada.
   Widget _buildTodaySchedules() {
     final schedules = _todaySchedules;
 
     if (schedules.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(25),
-        decoration: _cardDecoration(),
-        child: Column(
-          children: [
-            Icon(
-              Icons.event_available_rounded,
-              size: 35,
-              color: Colors.grey[400],
-            ),
-            const SizedBox(height: 9),
-            const Text(
-              'Belum ada jadwal obat hari ini',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              'Jadwal konsumsi obat Anda akan muncul di sini.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11, color: Colors.grey[600]),
-            ),
-          ],
+      return _SurfaceCard(
+        padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
+        child: SizedBox(
+          width: double.infinity,
+          child: Column(
+            children: [
+              const Icon(
+                Icons.event_available_rounded,
+                size: 32,
+                color: AppColors.textMuted,
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Belum ada jadwal obat hari ini',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Jadwal konsumsi obat Anda akan muncul di sini.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -728,90 +678,60 @@ class _BerandaPageState extends State<BerandaPage> {
       children: schedules.map((schedule) {
         final medicine = appData.getMedicineById(schedule.medicineId);
 
-        return _buildScheduleItem(
-          schedule: schedule,
-          medicine: medicine?.name ?? 'Obat tidak ditemukan',
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: _ScheduleTile(
+            time: schedule.time,
+            medicine: medicine?.name ?? 'Obat tidak ditemukan',
+            dosage: schedule.dosage,
+            isTaken: schedule.isTaken,
+            onToggle: () => appData.toggleMedicineTaken(schedule.id),
+          ),
         );
       }).toList(),
     );
   }
 
-  Widget _buildScheduleItem({
-    required MedicineSchedule schedule,
-    required String medicine,
-  }) {
-    final isTaken = schedule.isTaken;
+  // ===================================================
+  // KARTU PERINGATAN
+  // ===================================================
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
-      decoration: _cardDecoration(),
+  /// Dua kartu info: status stok obat dan jadwal kontrol terdekat.
+  Widget _buildWarningCards() {
+    final lowStock = _lowStockCount;
+    final nearest = _upcomingAppointments.isNotEmpty
+        ? _upcomingAppointments.first
+        : null;
+
+    return IntrinsicHeight(
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 43,
-            height: 43,
-            decoration: BoxDecoration(
-              color: const Color(0xFFE7F5F2),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: const Icon(
-              Icons.medication_outlined,
-              color: primaryColor,
-              size: 23,
+          Expanded(
+            child: _InfoTile(
+              icon: Icons.warning_amber_rounded,
+              title: lowStock > 0 ? 'Stok menipis' : 'Stok obat',
+              subtitle: lowStock > 0
+                  ? '$lowStock obat perlu diperiksa'
+                  : 'Stok obat mencukupi',
+              color: lowStock > 0 ? AppColors.warning : AppColors.primaryDark,
+              background: lowStock > 0
+                  ? AppColors.warningSoft
+                  : AppColors.primarySoft,
+              onTap: () => widget.onNavigate(1),
             ),
           ),
           const SizedBox(width: 12),
-          SizedBox(
-            width: 48,
-            child: Text(
-              schedule.time,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF303B39),
-              ),
-            ),
-          ),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  medicine,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  schedule.dosage,
-                  style: TextStyle(fontSize: 11, color: Colors.grey[600]),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            tooltip: isTaken ? 'Batalkan konfirmasi' : 'Konfirmasi konsumsi',
-            onPressed: () {
-              appData.toggleMedicineTaken(schedule.id);
-            },
-            style: IconButton.styleFrom(
-              backgroundColor: isTaken ? primaryColor : Colors.white,
-              foregroundColor: isTaken ? Colors.white : Colors.grey[400],
-              side: isTaken
-                  ? BorderSide.none
-                  : BorderSide(color: Colors.grey.shade300),
-              fixedSize: const Size(34, 34),
-              padding: EdgeInsets.zero,
-            ),
-            icon: Icon(
-              isTaken ? Icons.check_rounded : Icons.circle_outlined,
-              size: 20,
+            child: _InfoTile(
+              icon: Icons.calendar_month_rounded,
+              title: 'Kontrol terdekat',
+              subtitle: nearest == null
+                  ? 'Belum ada jadwal kontrol'
+                  : '${_formatDay(nearest.date)}, ${_formatDate(nearest.date)}\n${nearest.hospital}',
+              color: AppColors.info,
+              background: AppColors.infoSoft,
+              onTap: () => widget.onNavigate(2),
             ),
           ),
         ],
@@ -820,194 +740,84 @@ class _BerandaPageState extends State<BerandaPage> {
   }
 
   // ===================================================
-  // KARTU PERINGATAN
-  // ===================================================
-
-  Widget _buildWarningCards() {
-    final lowStock = _lowStockCount;
-    final nearest = _upcomingAppointments.isNotEmpty
-        ? _upcomingAppointments.first
-        : null;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: _buildWarningCard(
-            icon: Icons.warning_amber_rounded,
-            title: lowStock > 0 ? 'Stok Menipis' : 'Stok Obat',
-            subtitle: lowStock > 0
-                ? '$lowStock obat perlu diperiksa'
-                : 'Stok obat mencukupi',
-            color: lowStock > 0 ? const Color(0xFFEA580C) : primaryColor,
-            background: lowStock > 0
-                ? const Color(0xFFFFF3E7)
-                : const Color(0xFFE8F6F2),
-            onTap: () => widget.onNavigate(1),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _buildWarningCard(
-            icon: Icons.calendar_month_rounded,
-            title: 'Kontrol Terdekat',
-            subtitle: nearest == null
-                ? 'Belum ada jadwal kontrol'
-                : '${_formatDay(nearest.date)}, ${_formatDate(nearest.date)}\n${nearest.hospital}',
-            color: const Color(0xFF2563EB),
-            background: const Color(0xFFEAF2FE),
-            onTap: () => widget.onNavigate(2),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildWarningCard({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required Color color,
-    required Color background,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: background,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(13),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: color.withValues(alpha: 0.10)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(icon, color: color, size: 19),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: color,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 9),
-              Text(
-                subtitle,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 10,
-                  height: 1.5,
-                  color: Color(0xFF303B39),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ===================================================
   // NOTIFIKASI
   // ===================================================
 
+  /// Menampilkan bottom sheet notifikasi (pengingat obat, stok, kontrol).
   void _showNotifications(BuildContext context) {
-    final schedules = _todaySchedules;
-    final pending = schedules.where((item) => !item.isTaken).length;
+    final pending = _todaySchedules.where((item) => !item.isTaken).length;
+    final nextAppointment = _upcomingAppointments.isNotEmpty
+        ? _upcomingAppointments.first
+        : null;
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface,
       isScrollControlled: true,
+      showDragHandle: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (context) {
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 25),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey[300],
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
                 const Text(
                   'Notifikasi',
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
-                const SizedBox(height: 15),
-
+                const SizedBox(height: 16),
                 if (pending > 0)
-                  _notificationItem(
+                  _NotificationRow(
                     icon: Icons.medication_outlined,
                     title: 'Pengingat konsumsi obat',
                     description:
                         'Ada $pending jadwal obat hari ini yang belum dikonfirmasi.',
-                    color: primaryColor,
+                    color: AppColors.primaryDark,
                   )
                 else
-                  _notificationItem(
+                  const _NotificationRow(
                     icon: Icons.check_circle_outline,
                     title: 'Jadwal obat hari ini',
                     description:
                         'Semua jadwal obat hari ini sudah dikonfirmasi.',
-                    color: primaryColor,
+                    color: AppColors.primaryDark,
                   ),
-
                 if (_lowStockCount > 0)
-                  _notificationItem(
+                  _NotificationRow(
                     icon: Icons.warning_amber_rounded,
                     title: 'Peringatan stok obat',
                     description:
                         'Ada $_lowStockCount obat yang stoknya mencapai batas minimum.',
-                    color: Colors.orange,
+                    color: AppColors.warning,
                   ),
-
-                if (_upcomingAppointments.isNotEmpty)
-                  _notificationItem(
+                if (nextAppointment != null)
+                  _NotificationRow(
                     icon: Icons.calendar_month_outlined,
                     title: 'Jadwal kontrol berikutnya',
                     description:
-                        '${_upcomingAppointments.first.doctor} • ${_formatDate(_upcomingAppointments.first.date)}',
-                    color: Colors.blue,
+                        '${nextAppointment.doctor} • ${_formatDate(nextAppointment.date)}',
+                    color: AppColors.info,
                   ),
-
-                const SizedBox(height: 10),
+                const SizedBox(height: 4),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton(
                     onPressed: () => Navigator.pop(context),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: primaryColor,
-                      side: const BorderSide(color: primaryColor),
-                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      foregroundColor: AppColors.primaryDark,
+                      side: const BorderSide(color: AppColors.primary),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(13),
+                        borderRadius: BorderRadius.circular(AppRadius.control),
                       ),
                     ),
                     child: const Text('Tutup'),
@@ -1020,26 +830,392 @@ class _BerandaPageState extends State<BerandaPage> {
       },
     );
   }
+}
 
-  Widget _notificationItem({
-    required IconData icon,
-    required String title,
-    required String description,
-    required Color color,
-  }) {
+// =====================================================
+// KOMPONEN REUSABLE
+// =====================================================
+
+/// Kontainer putih dengan border tipis dan sudut membulat.
+///
+/// Dipakai semua kartu di Beranda agar tampilan permukaan seragam.
+/// Tanpa shadow: pemisahan visual cukup dari border.
+class _SurfaceCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final Color color;
+  final Color? borderColor;
+
+  const _SurfaceCard({
+    required this.child,
+    this.padding = const EdgeInsets.all(14),
+    this.color = AppColors.surface,
+    this.borderColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: borderColor ?? AppColors.border),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Kotak ikon berwarna lembut (latar [background], ikon [color]).
+class _IconBadge extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final Color background;
+  final double size;
+  final double iconSize;
+  final double radius;
+
+  const _IconBadge({
+    required this.icon,
+    required this.color,
+    required this.background,
+    this.size = 40,
+    this.iconSize = 22,
+    this.radius = 12,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      child: Icon(icon, color: color, size: iconSize),
+    );
+  }
+}
+
+/// Tombol ikon persegi (header). Area sentuh 46x46 dengan tooltip.
+///
+/// [showBadge] menampilkan titik merah penanda ada hal yang belum selesai.
+class _SquareIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final Color iconColor;
+  final bool showBadge;
+
+  const _SquareIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.iconColor = AppColors.textPrimary,
+    this.showBadge = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          onTap: onTap,
+          child: Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.control),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(icon, color: iconColor, size: 24),
+                if (showBadge)
+                  Positioned(
+                    right: 11,
+                    top: 10,
+                    child: Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        color: AppColors.danger,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.surface,
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Kartu statistik kecil: ikon, angka, dan label; dapat diketuk ([onTap]).
+class _StatTile extends StatelessWidget {
+  final IconData icon;
+  final String count;
+  final String label;
+  final Color color;
+  final Color background;
+  final VoidCallback onTap;
+
+  const _StatTile({
+    required this.icon,
+    required this.count,
+    required this.label,
+    required this.color,
+    required this.background,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        onTap: onTap,
+        child: _SurfaceCard(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+          child: Row(
+            children: [
+              _IconBadge(icon: icon, color: color, background: background),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      count,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        height: 1.2,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Satu baris jadwal obat: jam, nama obat, dosis, dan tombol konfirmasi.
+///
+/// Saat [isTaken] true, kartu diberi tint primary lembut dan tombol terisi.
+class _ScheduleTile extends StatelessWidget {
+  final String time;
+  final String medicine;
+  final String dosage;
+  final bool isTaken;
+  final VoidCallback onToggle;
+
+  const _ScheduleTile({
+    required this.time,
+    required this.medicine,
+    required this.dosage,
+    required this.isTaken,
+    required this.onToggle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _SurfaceCard(
+      color: isTaken ? AppColors.primarySoft : AppColors.surface,
+      borderColor: isTaken ? AppColors.primarySoft : AppColors.border,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 50,
+            child: Text(
+              time,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+          Container(width: 1, height: 32, color: AppColors.border),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  medicine,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  dosage,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: isTaken ? 'Batalkan konfirmasi' : 'Konfirmasi konsumsi',
+            onPressed: onToggle,
+            style: IconButton.styleFrom(
+              backgroundColor: isTaken
+                  ? AppColors.primaryDark
+                  : AppColors.surface,
+              foregroundColor: isTaken ? Colors.white : AppColors.textMuted,
+              side: isTaken
+                  ? BorderSide.none
+                  : const BorderSide(color: AppColors.border),
+              fixedSize: const Size(40, 40),
+              padding: EdgeInsets.zero,
+            ),
+            icon: Icon(
+              isTaken ? Icons.check_rounded : Icons.circle_outlined,
+              size: 22,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Kartu info berwarna (stok, kontrol terdekat) dengan judul dan isi singkat.
+class _InfoTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color color;
+  final Color background;
+  final VoidCallback onTap;
+
+  const _InfoTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.color,
+    required this.background,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        onTap: onTap,
+        child: _SurfaceCard(
+          color: background,
+          borderColor: color.withValues(alpha: 0.12),
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon, color: color, size: 20),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: color,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  subtitle,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Satu baris item pada bottom sheet notifikasi: ikon, judul, deskripsi.
+class _NotificationRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String description;
+  final Color color;
+
+  const _NotificationRow({
+    required this.icon,
+    required this.title,
+    required this.description,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 15),
+      padding: const EdgeInsets.only(bottom: 16),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: color),
+          _IconBadge(
+            icon: icon,
+            color: color,
+            background: color.withValues(alpha: 0.10),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1049,17 +1225,18 @@ class _BerandaPageState extends State<BerandaPage> {
                 Text(
                   title,
                   style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Text(
                   description,
-                  style: TextStyle(
-                    fontSize: 11,
-                    height: 1.4,
-                    color: Colors.grey[600],
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.45,
+                    color: AppColors.textSecondary,
                   ),
                 ),
               ],
@@ -1067,25 +1244,6 @@ class _BerandaPageState extends State<BerandaPage> {
           ),
         ],
       ),
-    );
-  }
-
-  // ===================================================
-  // DEKORASI KARTU
-  // ===================================================
-
-  BoxDecoration _cardDecoration() {
-    return BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: const Color(0xFFE9EEEE)),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.025),
-          blurRadius: 10,
-          offset: const Offset(0, 3),
-        ),
-      ],
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'app_data.dart';
 
 class DatabaseService {
@@ -45,5 +46,33 @@ class DatabaseService {
 
   Future<void> insertAppointment(Appointment appointment) async {
     await _supabase.from('appointments').insert(appointment.toMap());
+  }
+
+  // ===================================================
+  // UPDATE DATA OBAT
+  // ===================================================
+  Future<void> updateMedicine(Medicine medicine) async {
+    await Supabase.instance.client
+        .from('medicines')
+        .update({
+          'name': medicine.name,
+          'type': medicine.type,
+          'dosage': medicine.dosage,
+          'usage': medicine.usage,
+          'stock': medicine.stock,
+          'minimum_stock': medicine.minimumStock,
+          'is_active': medicine.isActive,
+        })
+        .eq('id', medicine.id);
+  }
+
+  // ===================================================
+  // UPDATE STOK OBAT
+  // ===================================================
+  Future<void> updateMedicineStock(int medicineId, int newStock) async {
+    await Supabase.instance.client
+        .from('medicines')
+        .update({'stock': newStock})
+        .eq('id', medicineId);
   }
 }

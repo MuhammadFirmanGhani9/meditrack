@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'database_service.dart';
 
 // =====================================================
@@ -43,7 +44,8 @@ class Medicine {
   // Konversi dari Object Dart ke JSON (untuk dikirim ke Supabase)
   Map<String, dynamic> toMap() {
     return {
-      'user_id': Supabase.instance.client.auth.currentUser?.id, // <-- WAJIB UNTUK RLS
+      'user_id':
+          Supabase.instance.client.auth.currentUser?.id, // <-- WAJIB UNTUK RLS
       'name': name,
       'type': type,
       'dosage': dosage,
@@ -82,19 +84,21 @@ class MedicineSchedule {
       time: map['time'],
       dosage: map['dosage'],
       // Karena di DB tipe DATE, kita parsing string menjadi DateTime
-      date: DateTime.parse(map['date']), 
+      date: DateTime.parse(map['date']),
       isTaken: map['is_taken'] ?? false,
     );
   }
 
   Map<String, dynamic> toMap() {
     return {
-      'user_id': Supabase.instance.client.auth.currentUser?.id, // <-- WAJIB UNTUK RLS
+      'user_id':
+          Supabase.instance.client.auth.currentUser?.id, // <-- WAJIB UNTUK RLS
       'medicine_id': medicineId,
       'time': time,
       'dosage': dosage,
       // Format ke YYYY-MM-DD agar sesuai tipe DATE di Postgres
-      'date': "${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}",
+      'date':
+          "${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}",
       'is_taken': isTaken,
     };
   }
@@ -136,11 +140,13 @@ class Appointment {
 
   Map<String, dynamic> toMap() {
     return {
-      'user_id': Supabase.instance.client.auth.currentUser?.id, // <-- WAJIB UNTUK RLS
+      'user_id':
+          Supabase.instance.client.auth.currentUser?.id, // <-- WAJIB UNTUK RLS
       'doctor': doctor,
       'hospital': hospital,
       'location': location,
-      'date': "${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}",
+      'date':
+          "${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}",
       'time': time,
       'note': note,
     };
@@ -188,7 +194,6 @@ class AppData extends ChangeNotifier {
       medicines = results[0] as List<Medicine>;
       medicineSchedules = results[1] as List<MedicineSchedule>;
       appointments = results[2] as List<Appointment>;
-
     } catch (e) {
       debugPrint('Gagal mengambil data: $e');
     } finally {
@@ -209,7 +214,7 @@ class AppData extends ChangeNotifier {
     required int minimumStock,
   }) async {
     final newMedicine = Medicine(
-      id: 0, 
+      id: 0,
       name: name,
       type: type,
       dosage: dosage,
@@ -220,6 +225,32 @@ class AppData extends ChangeNotifier {
 
     await _dbService.insertMedicine(newMedicine);
     await fetchAllData(); // Refresh data setelah ditambah
+  }
+
+  // ===================================================
+  // EDIT DATA OBAT
+  // ===================================================
+  Future<void> updateMedicine({
+    required int id,
+    required String name,
+    required String type,
+    required String dosage,
+    required String usage,
+    required int stock,
+    required int minimumStock,
+  }) async {
+    final medicine = Medicine(
+      id: id,
+      name: name,
+      type: type,
+      dosage: dosage,
+      usage: usage,
+      stock: stock,
+      minimumStock: minimumStock,
+    );
+
+    await _dbService.updateMedicine(medicine);
+    await fetchAllData();
   }
 
   // ===================================================
@@ -243,18 +274,55 @@ class AppData extends ChangeNotifier {
     await fetchAllData();
   }
 
+  // ===================================================
+  // KONFIRMASI KONSUMSI OBAT + UPDATE STOK
+  // ===================================================
   Future<void> toggleMedicineTaken(int scheduleId) async {
-    final index = medicineSchedules.indexWhere((s) => s.id == scheduleId);
-    if (index == -1) return;
+    final scheduleIndex = medicineSchedules.indexWhere(
+      (s) => s.id == scheduleId,
+    );
 
-    final newStatus = !medicineSchedules[index].isTaken;
+    if (scheduleIndex == -1) return;
 
-    // 1. Update di memori (UI langsung berubah instan)
-    medicineSchedules[index].isTaken = newStatus;
+    final schedule = medicineSchedules[scheduleIndex];
+
+    final medicine = getMedicineById(schedule.medicineId);
+
+    if (medicine == null) {
+      throw Exception('Data obat tidak ditemukan.');
+    }
+
+    final oldStatus = schedule.isTaken;
+    final newStatus = !oldStatus;
+
+    // Untuk versi awal, setiap jadwal dianggap mengonsumsi
+    // 1 unit stok (tablet, kapsul, atau unit).
+    const int quantity = 1;
+
+    if (newStatus && medicine.stock < quantity) {
+      throw Exception('Stok obat tidak mencukupi.');
+    }
+
+    // Update status dan stok secara optimistis di UI.
+    schedule.isTaken = newStatus;
+
+    medicine.stock += newStatus ? -quantity : quantity;
+
     notifyListeners();
 
-    // 2. Update di Supabase
-    await _dbService.updateScheduleStatus(scheduleId, newStatus);
+    try {
+      await _dbService.updateScheduleStatus(scheduleId, newStatus);
+
+      await _dbService.updateMedicineStock(medicine.id, medicine.stock);
+    } catch (e) {
+      // Kembalikan data UI jika database gagal.
+      schedule.isTaken = oldStatus;
+      medicine.stock += oldStatus ? quantity : -quantity;
+
+      notifyListeners();
+
+      rethrow;
+    }
   }
 
   // ===================================================

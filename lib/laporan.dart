@@ -2,7 +2,14 @@ import 'package:flutter/material.dart';
 
 import 'widget.dart';
 import 'app_data.dart';
+import 'main.dart' show AppColors, AppRadius;
 
+// =====================================================
+// HALAMAN LAPORAN
+// =====================================================
+
+/// Halaman Laporan: tingkat kepatuhan, statistik, grafik per periode,
+/// ringkasan per obat, dan riwayat konsumsi.
 class LaporanPage extends StatefulWidget {
   const LaporanPage({super.key});
 
@@ -11,13 +18,17 @@ class LaporanPage extends StatefulWidget {
 }
 
 class _LaporanPageState extends State<LaporanPage> {
-  final Color primaryColor = const Color(0xFF1E9E8E);
+  static const double _maxContentWidth = 640;
 
   final AppData appData = AppData.instance;
 
   String _selectedPeriod = '7 Hari';
 
-  // Menggabungkan tanggal dan waktu jadwal.
+  // ---------------------------------------------------
+  // PERHITUNGAN DATA (logika tidak diubah)
+  // ---------------------------------------------------
+
+  /// Menggabungkan tanggal dan waktu ("HH:mm") sebuah jadwal.
   DateTime _scheduleDateTime(MedicineSchedule schedule) {
     final parts = schedule.time.split(':');
 
@@ -30,7 +41,7 @@ class _LaporanPageState extends State<LaporanPage> {
     );
   }
 
-  // Mengambil jadwal sesuai periode laporan.
+  /// Jadwal yang masuk periode laporan terpilih.
   List<MedicineSchedule> get _filteredSchedules {
     final now = DateTime.now();
     DateTime startDate;
@@ -63,12 +74,12 @@ class _LaporanPageState extends State<LaporanPage> {
     }).toList();
   }
 
-  // Jadwal yang sudah dikonfirmasi.
+  /// Jadwal yang sudah dikonfirmasi.
   int get totalDikonsumsi {
     return _filteredSchedules.where((item) => item.isTaken).length;
   }
 
-  // Jadwal yang waktunya sudah lewat tetapi belum dikonfirmasi.
+  /// Jadwal yang waktunya sudah lewat tetapi belum dikonfirmasi.
   int get totalTerlewat {
     final now = DateTime.now();
 
@@ -77,7 +88,7 @@ class _LaporanPageState extends State<LaporanPage> {
     }).length;
   }
 
-  // Jadwal yang waktunya belum tiba.
+  /// Jadwal yang waktunya belum tiba.
   int get totalMenunggu {
     final now = DateTime.now();
 
@@ -86,17 +97,19 @@ class _LaporanPageState extends State<LaporanPage> {
     }).length;
   }
 
-  // Total jadwal yang sudah jatuh tempo.
+  /// Total jadwal yang sudah jatuh tempo.
   int get totalJadwalJatuhTempo {
     return totalDikonsumsi + totalTerlewat;
   }
 
+  /// Persentase kepatuhan (0-100) dari jadwal yang sudah jatuh tempo.
   double get adherencePercentage {
     if (totalJadwalJatuhTempo == 0) return 0;
 
     return totalDikonsumsi / totalJadwalJatuhTempo * 100;
   }
 
+  /// Format tanggal panjang, contoh: `18 Desember 2026`.
   String _formatDate(DateTime date) {
     const months = [
       'Januari',
@@ -116,6 +129,7 @@ class _LaporanPageState extends State<LaporanPage> {
     return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
+  /// Status jadwal: `Dikonfirmasi`, `Terlewat`, atau `Menunggu`.
   String _getStatus(MedicineSchedule schedule) {
     if (schedule.isTaken) return 'Dikonfirmasi';
 
@@ -126,7 +140,7 @@ class _LaporanPageState extends State<LaporanPage> {
     return 'Menunggu';
   }
 
-  // Data ringkasan per obat.
+  /// Ringkasan per obat: nama, jumlah dikonfirmasi, dan jumlah jatuh tempo.
   List<Map<String, dynamic>> get _medicineReports {
     final reports = <Map<String, dynamic>>[];
 
@@ -149,7 +163,7 @@ class _LaporanPageState extends State<LaporanPage> {
     return reports;
   }
 
-  // Data grafik berdasarkan periode.
+  /// Data batang grafik sesuai periode terpilih (label dan persentase).
   List<Map<String, dynamic>> get _chartData {
     final now = DateTime.now();
     final result = <Map<String, dynamic>>[];
@@ -203,6 +217,8 @@ class _LaporanPageState extends State<LaporanPage> {
     return result;
   }
 
+  /// Membuat satu batang grafik: persentase konsumsi pada rentang
+  /// [date] sampai sebelum [nextDate], dengan label [label].
   Map<String, dynamic> _createChartItem({
     required String label,
     required DateTime date,
@@ -225,11 +241,13 @@ class _LaporanPageState extends State<LaporanPage> {
     return {'day': label, 'value': percentage};
   }
 
+  /// Nama hari singkat dari [weekday] (1 = Senin).
   String _dayName(int weekday) {
     const days = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
     return days[weekday - 1];
   }
 
+  /// Nama bulan singkat dari [month] (1 = Januari).
   String _monthName(int month) {
     const months = [
       'Jan',
@@ -249,68 +267,80 @@ class _LaporanPageState extends State<LaporanPage> {
     return months[month - 1];
   }
 
+  // ---------------------------------------------------
+  // BUILD
+  // ---------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: appData,
       builder: (context, child) {
         return Scaffold(
-          backgroundColor: const Color(0xFFF8F9FA),
+          backgroundColor: AppColors.background,
           appBar: const CustomPageTitle(
             title: 'Laporan',
             showBackButton: false,
           ),
           body: SafeArea(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildPageDescription(),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const _SectionTitle(
+                        title: 'Ringkasan aktivitas',
+                        subtitle:
+                            'Pantau kepatuhan dan riwayat konsumsi obat Anda.',
+                        large: true,
+                      ),
 
-                  const SizedBox(height: 20),
+                      const SizedBox(height: 20),
 
-                  _buildAdherenceCard(),
+                      _buildAdherenceCard(),
 
-                  const SizedBox(height: 18),
+                      const SizedBox(height: 16),
 
-                  _buildStatistics(),
+                      _buildStatistics(),
 
-                  const SizedBox(height: 25),
+                      const SizedBox(height: 28),
 
-                  _buildSectionTitle(
-                    'Grafik Konsumsi Obat',
-                    'Pantau perkembangan konsumsi obat Anda',
+                      const _SectionTitle(
+                        title: 'Grafik konsumsi obat',
+                        subtitle: 'Pantau perkembangan konsumsi obat Anda',
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      _buildChartCard(),
+
+                      const SizedBox(height: 28),
+
+                      const _SectionTitle(
+                        title: 'Ringkasan per obat',
+                        subtitle: 'Persentase konsumsi setiap obat',
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      _buildMedicineReports(),
+
+                      const SizedBox(height: 28),
+
+                      const _SectionTitle(
+                        title: 'Riwayat konsumsi',
+                        subtitle: 'Aktivitas konsumsi obat terbaru',
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      _buildHistory(),
+                    ],
                   ),
-
-                  const SizedBox(height: 14),
-
-                  _buildChartCard(),
-
-                  const SizedBox(height: 25),
-
-                  _buildSectionTitle(
-                    'Ringkasan per Obat',
-                    'Persentase konsumsi setiap obat',
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  _buildMedicineReports(),
-
-                  const SizedBox(height: 25),
-
-                  _buildSectionTitle(
-                    'Riwayat Konsumsi',
-                    'Aktivitas konsumsi obat terbaru',
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  _buildHistory(),
-
-                  const SizedBox(height: 20),
-                ],
+                ),
               ),
             ),
           ),
@@ -319,23 +349,11 @@ class _LaporanPageState extends State<LaporanPage> {
     );
   }
 
-  Widget _buildPageDescription() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Ringkasan Aktivitas',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 5),
-        Text(
-          'Pantau kepatuhan dan riwayat konsumsi obat Anda.',
-          style: TextStyle(fontSize: 13, color: Colors.grey[600]),
-        ),
-      ],
-    );
-  }
+  // ---------------------------------------------------
+  // KARTU KEPATUHAN
+  // ---------------------------------------------------
 
+  /// Kartu utama tingkat kepatuhan: persentase, progres, dan keterangan.
   Widget _buildAdherenceCard() {
     final percentage = adherencePercentage;
 
@@ -343,21 +361,21 @@ class _LaporanPageState extends State<LaporanPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: primaryColor,
-        borderRadius: BorderRadius.circular(18),
+        color: AppColors.primaryDark,
+        borderRadius: BorderRadius.circular(AppRadius.card + 4),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Tingkat Kepatuhan Konsumsi',
+            'Tingkat kepatuhan konsumsi',
             style: TextStyle(
               color: Colors.white,
-              fontSize: 14,
+              fontSize: 13,
               fontWeight: FontWeight.w500,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -365,16 +383,17 @@ class _LaporanPageState extends State<LaporanPage> {
                 '${percentage.toStringAsFixed(0)}%',
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 36,
-                  fontWeight: FontWeight.bold,
+                  fontSize: 40,
+                  height: 1.1,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(width: 8),
               const Padding(
-                padding: EdgeInsets.only(bottom: 7),
+                padding: EdgeInsets.only(bottom: 6),
                 child: Text(
                   'kepatuhan',
-                  style: TextStyle(color: Colors.white70, fontSize: 12),
+                  style: TextStyle(color: Colors.white, fontSize: 12),
                 ),
               ),
             ],
@@ -384,12 +403,12 @@ class _LaporanPageState extends State<LaporanPage> {
             borderRadius: BorderRadius.circular(10),
             child: LinearProgressIndicator(
               value: percentage / 100,
-              minHeight: 9,
-              backgroundColor: Colors.white30,
+              minHeight: 8,
+              backgroundColor: Colors.white.withValues(alpha: 0.25),
               valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Text(
             '$totalDikonsumsi dari $totalJadwalJatuhTempo jadwal yang jatuh tempo telah dikonfirmasi.',
             style: const TextStyle(color: Colors.white, fontSize: 12),
@@ -399,96 +418,54 @@ class _LaporanPageState extends State<LaporanPage> {
     );
   }
 
+  // ---------------------------------------------------
+  // STATISTIK
+  // ---------------------------------------------------
+
+  /// Dua kartu angka: jumlah dikonsumsi dan jumlah terlewat.
   Widget _buildStatistics() {
     return Row(
       children: [
         Expanded(
-          child: _buildStatCard(
+          child: _StatTile(
             title: 'Dikonsumsi',
             value: '$totalDikonsumsi',
-            icon: Icons.check_circle_outline,
-            color: primaryColor,
-            background: const Color(0xFFE5F5EF),
+            icon: Icons.check_circle_outline_rounded,
+            color: AppColors.primaryDark,
+            background: AppColors.primarySoft,
           ),
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: _buildStatCard(
+          child: _StatTile(
             title: 'Terlewat',
             value: '$totalTerlewat',
             icon: Icons.cancel_outlined,
-            color: Colors.red,
-            background: const Color(0xFFFFEBEE),
+            color: AppColors.danger,
+            background: AppColors.danger.withValues(alpha: 0.10),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildStatCard({
-    required String title,
-    required String value,
-    required IconData icon,
-    required Color color,
-    required Color background,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: background,
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(icon, color: color, size: 21),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 3),
-          Text(title, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-        ],
-      ),
-    );
-  }
+  // ---------------------------------------------------
+  // GRAFIK
+  // ---------------------------------------------------
 
-  Widget _buildSectionTitle(String title, String subtitle) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 5),
-        Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-      ],
-    );
-  }
-
+  /// Kartu grafik batang: pemilih periode, batang persentase per label, dan
+  /// catatan perhitungan.
   Widget _buildChartCard() {
     final chartItems = _chartData;
 
-    return Container(
-      width: double.infinity,
+    return _SurfaceCard(
       padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Wrap(
-            spacing: 7,
+            spacing: 8,
+            runSpacing: 8,
             children: ['7 Hari', '30 Hari', '3 Bulan'].map((period) {
               final selected = _selectedPeriod == period;
 
@@ -496,15 +473,21 @@ class _LaporanPageState extends State<LaporanPage> {
                 label: Text(
                   period,
                   style: TextStyle(
-                    fontSize: 11,
-                    color: selected ? Colors.white : Colors.grey[700],
+                    fontSize: 12,
+                    color: selected ? Colors.white : AppColors.textSecondary,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 selected: selected,
-                selectedColor: primaryColor,
-                backgroundColor: const Color(0xFFF2F4F5),
+                selectedColor: AppColors.primaryDark,
+                backgroundColor: AppColors.surface,
                 showCheckmark: false,
+                side: BorderSide(
+                  color: selected ? AppColors.primaryDark : AppColors.border,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                ),
                 onSelected: (_) {
                   setState(() {
                     _selectedPeriod = period;
@@ -515,7 +498,7 @@ class _LaporanPageState extends State<LaporanPage> {
           ),
           const SizedBox(height: 22),
           SizedBox(
-            height: 155,
+            height: 160,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: chartItems.map((item) {
@@ -523,15 +506,15 @@ class _LaporanPageState extends State<LaporanPage> {
 
                 return Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         Text(
                           '${value.toStringAsFixed(0)}%',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: Colors.grey[600],
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -540,24 +523,29 @@ class _LaporanPageState extends State<LaporanPage> {
                             alignment: Alignment.bottomCenter,
                             child: FractionallySizedBox(
                               heightFactor: value / 100,
-                              widthFactor: 0.75,
+                              widthFactor: 0.7,
                               child: Container(
-                                decoration: BoxDecoration(
-                                  color: primaryColor,
-                                  borderRadius: const BorderRadius.vertical(
-                                    top: Radius.circular(7),
+                                decoration: const BoxDecoration(
+                                  color: AppColors.primary,
+                                  borderRadius: BorderRadius.vertical(
+                                    top: Radius.circular(6),
                                   ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 8),
+                        const Divider(
+                          color: AppColors.border,
+                          height: 9,
+                          thickness: 1,
+                        ),
+                        const SizedBox(height: 4),
                         Text(
                           item['day'],
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: Colors.grey[600],
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
                           ),
                         ),
                       ],
@@ -568,81 +556,97 @@ class _LaporanPageState extends State<LaporanPage> {
             ),
           ),
           const SizedBox(height: 12),
-          Text(
+          const Text(
             'Grafik dihitung berdasarkan jadwal yang sudah jatuh tempo.',
-            style: TextStyle(fontSize: 10, color: Colors.grey[500]),
+            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
           ),
         ],
       ),
     );
   }
 
+  // ---------------------------------------------------
+  // RINGKASAN PER OBAT
+  // ---------------------------------------------------
+
+  /// Daftar progres konsumsi per obat, atau keadaan kosong bila tidak ada.
   Widget _buildMedicineReports() {
     final reports = _medicineReports;
 
     if (reports.isEmpty) {
-      return _buildEmptyState('Belum ada data konsumsi obat.');
+      return const _EmptyCard(message: 'Belum ada data konsumsi obat.');
     }
 
-    return Container(
+    return _SurfaceCard(
       padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration(),
       child: Column(
-        children: reports.map((medicine) {
-          final int consumed = medicine['consumed'];
-          final int total = medicine['total'];
-          final double percentage = total == 0 ? 0 : consumed / total;
-
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        medicine['name'],
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      '${(percentage * 100).toStringAsFixed(0)}%',
-                      style: TextStyle(
-                        color: primaryColor,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 9),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: LinearProgressIndicator(
-                    value: percentage,
-                    minHeight: 8,
-                    backgroundColor: Colors.grey.shade200,
-                    valueColor: AlwaysStoppedAnimation<Color>(primaryColor),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '$consumed dari $total jadwal dikonfirmasi',
-                  style: TextStyle(fontSize: 11, color: Colors.grey[600]),
-                ),
-              ],
-            ),
-          );
-        }).toList(),
+        children: [
+          for (int i = 0; i < reports.length; i++) ...[
+            if (i > 0) const SizedBox(height: 18),
+            _buildMedicineReportItem(reports[i]),
+          ],
+        ],
       ),
     );
   }
 
+  /// Satu baris ringkasan obat: nama, persentase, bar progres, dan keterangan.
+  /// [medicine] berisi kunci `name`, `consumed`, dan `total`.
+  Widget _buildMedicineReportItem(Map<String, dynamic> medicine) {
+    final int consumed = medicine['consumed'];
+    final int total = medicine['total'];
+    final double percentage = total == 0 ? 0 : consumed / total;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                medicine['name'],
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+            Text(
+              '${(percentage * 100).toStringAsFixed(0)}%',
+              style: const TextStyle(
+                color: AppColors.primaryDark,
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: LinearProgressIndicator(
+            value: percentage,
+            minHeight: 8,
+            backgroundColor: AppColors.border,
+            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '$consumed dari $total jadwal dikonfirmasi',
+          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------
+  // RIWAYAT
+  // ---------------------------------------------------
+
+  /// Riwayat konsumsi terurut dari terbaru, dipisah garis tipis antar baris.
   Widget _buildHistory() {
     final history = List<MedicineSchedule>.from(_filteredSchedules);
 
@@ -651,120 +655,259 @@ class _LaporanPageState extends State<LaporanPage> {
     });
 
     if (history.isEmpty) {
-      return _buildEmptyState('Belum ada riwayat konsumsi obat.');
+      return const _EmptyCard(message: 'Belum ada riwayat konsumsi obat.');
     }
 
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: _cardDecoration(),
-      child: Column(
-        children: history.map((schedule) {
-          final medicine = appData.getMedicineById(schedule.medicineId);
-          final status = _getStatus(schedule);
-          final isConfirmed = status == 'Dikonfirmasi';
-          final isMissed = status == 'Terlewat';
-
-          final statusColor = isConfirmed
-              ? primaryColor
-              : isMissed
-              ? Colors.red
-              : Colors.orange[800]!;
-
-          final statusBackground = isConfirmed
-              ? const Color(0xFFE5F5EF)
-              : isMissed
-              ? const Color(0xFFFFEBEE)
-              : const Color(0xFFFFF3E0);
-
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 15),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 39,
-                  height: 39,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE8F5F2),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Icon(
-                    Icons.medication_outlined,
-                    color: primaryColor,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        medicine?.name ?? 'Obat tidak ditemukan',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${schedule.time} • ${_formatDate(schedule.date)}',
-                        style: TextStyle(fontSize: 10, color: Colors.grey[600]),
-                      ),
-                      const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: statusBackground,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          status,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: statusColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(String message) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(25),
-      decoration: _cardDecoration(),
+    return _SurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Column(
         children: [
-          Icon(Icons.insert_chart_outlined, color: Colors.grey[400], size: 35),
-          const SizedBox(height: 10),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-          ),
+          for (int i = 0; i < history.length; i++) ...[
+            if (i > 0) const Divider(color: AppColors.border, height: 1),
+            _buildHistoryItem(history[i]),
+          ],
         ],
       ),
     );
   }
 
-  BoxDecoration _cardDecoration() {
-    return BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: Colors.grey.shade200),
+  /// Satu baris riwayat: nama obat, tanggal-jam, dan lencana status.
+  Widget _buildHistoryItem(MedicineSchedule schedule) {
+    final medicine = appData.getMedicineById(schedule.medicineId);
+    final status = _getStatus(schedule);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  medicine?.name ?? 'Obat tidak ditemukan',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${schedule.time} • ${_formatDate(schedule.date)}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          _StatusChip(status: status),
+        ],
+      ),
+    );
+  }
+}
+
+// =====================================================
+// KOMPONEN REUSABLE
+// =====================================================
+
+/// Kontainer putih dengan border tipis dan sudut membulat (tanpa shadow).
+class _SurfaceCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  const _SurfaceCard({
+    required this.child,
+    this.padding = const EdgeInsets.all(14),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Judul seksi dengan subjudul. [large] untuk judul halaman paling atas.
+class _SectionTitle extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final bool large;
+
+  const _SectionTitle({
+    required this.title,
+    required this.subtitle,
+    this.large = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: large ? 18 : 16,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          subtitle,
+          style: TextStyle(
+            fontSize: large ? 13 : 12,
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Kartu statistik: ikon, angka besar, dan judul.
+///
+/// [title] label, [value] angka, [icon] ikon, [color] warna ikon, dan
+/// [background] latar ikon.
+class _StatTile extends StatelessWidget {
+  final String title;
+  final String value;
+  final IconData icon;
+  final Color color;
+  final Color background;
+
+  const _StatTile({
+    required this.title,
+    required this.value,
+    required this.icon,
+    required this.color,
+    required this.background,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _SurfaceCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
+            child: Icon(icon, color: color, size: 22),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 24,
+              height: 1.2,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Lencana status riwayat. [status] bernilai `Dikonfirmasi`, `Terlewat`,
+/// atau `Menunggu`; warna mengikuti status.
+class _StatusChip extends StatelessWidget {
+  final String status;
+
+  const _StatusChip({required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final isConfirmed = status == 'Dikonfirmasi';
+    final isMissed = status == 'Terlewat';
+
+    final color = isConfirmed
+        ? AppColors.primaryDark
+        : isMissed
+        ? AppColors.danger
+        : AppColors.amber;
+
+    final background = isConfirmed
+        ? AppColors.primarySoft
+        : isMissed
+        ? AppColors.danger.withValues(alpha: 0.10)
+        : AppColors.amberSoft;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        status,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
+
+/// Kartu keadaan kosong dengan ikon dan pesan singkat [message].
+class _EmptyCard extends StatelessWidget {
+  final String message;
+
+  const _EmptyCard({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return _SurfaceCard(
+      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.insert_chart_outlined_rounded,
+            color: AppColors.textMuted,
+            size: 32,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

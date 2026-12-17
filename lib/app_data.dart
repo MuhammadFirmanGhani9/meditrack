@@ -41,11 +41,10 @@ class Medicine {
     );
   }
 
-  // Konversi dari Object Dart ke JSON (untuk dikirim ke Supabase)
+  // Konversi dari Object Dart ke JSON
   Map<String, dynamic> toMap() {
     return {
-      'user_id':
-          Supabase.instance.client.auth.currentUser?.id, // <-- WAJIB UNTUK RLS
+      'user_id': Supabase.instance.client.auth.currentUser?.id,
       'name': name,
       'type': type,
       'dosage': dosage,
@@ -83,7 +82,6 @@ class MedicineSchedule {
       medicineId: map['medicine_id'],
       time: map['time'],
       dosage: map['dosage'],
-      // Karena di DB tipe DATE, kita parsing string menjadi DateTime
       date: DateTime.parse(map['date']),
       isTaken: map['is_taken'] ?? false,
     );
@@ -91,12 +89,10 @@ class MedicineSchedule {
 
   Map<String, dynamic> toMap() {
     return {
-      'user_id':
-          Supabase.instance.client.auth.currentUser?.id, // <-- WAJIB UNTUK RLS
+      'user_id': Supabase.instance.client.auth.currentUser?.id,
       'medicine_id': medicineId,
       'time': time,
       'dosage': dosage,
-      // Format ke YYYY-MM-DD agar sesuai tipe DATE di Postgres
       'date':
           "${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}",
       'is_taken': isTaken,
@@ -140,8 +136,7 @@ class Appointment {
 
   Map<String, dynamic> toMap() {
     return {
-      'user_id':
-          Supabase.instance.client.auth.currentUser?.id, // <-- WAJIB UNTUK RLS
+      'user_id': Supabase.instance.client.auth.currentUser?.id,
       'doctor': doctor,
       'hospital': hospital,
       'location': location,
@@ -154,19 +149,19 @@ class Appointment {
 }
 
 // =====================================================
-// STATE MANAGEMENT (MENGHUBUNGKAN UI DENGAN SUPABASE)
+// STATE MANAGEMENT
 // =====================================================
 class AppData extends ChangeNotifier {
   AppData._() {
     _dbService = DatabaseService();
-    fetchAllData(); // Ambil data otomatis saat aplikasi dibuka
+    fetchAllData();
   }
 
   static final AppData instance = AppData._();
 
   late final DatabaseService _dbService;
 
-  // Data dari DB disimpan di memori (list) agar UI reaktif
+  // Data dari database disimpan di memori
   List<Medicine> medicines = [];
   List<MedicineSchedule> medicineSchedules = [];
   List<Appointment> appointments = [];
@@ -177,14 +172,22 @@ class AppData extends ChangeNotifier {
   // AMBIL SEMUA DATA DARI SUPABASE
   // ===================================================
   Future<void> fetchAllData() async {
-    // Jangan tarik data jika belum login
-    if (Supabase.instance.client.auth.currentUser == null) return;
+    // Jika belum login, hentikan loading dan kosongkan data
+    if (Supabase.instance.client.auth.currentUser == null) {
+      medicines = [];
+      medicineSchedules = [];
+      appointments = [];
+
+      isLoading = false;
+      notifyListeners();
+      return;
+    }
 
     isLoading = true;
     notifyListeners();
 
     try {
-      // Tarik data secara paralel (bersamaan)
+      // Ambil data secara paralel
       final results = await Future.wait([
         _dbService.getMedicines(),
         _dbService.getSchedules(),
@@ -198,12 +201,12 @@ class AppData extends ChangeNotifier {
       debugPrint('Gagal mengambil data: $e');
     } finally {
       isLoading = false;
-      notifyListeners(); // Beritahu UI untuk me-render ulang
+      notifyListeners();
     }
   }
 
   // ===================================================
-  // FUNGSI OBAT
+  // FUNGSI TAMBAH OBAT
   // ===================================================
   Future<void> addMedicine({
     required String name,
@@ -224,7 +227,7 @@ class AppData extends ChangeNotifier {
     );
 
     await _dbService.insertMedicine(newMedicine);
-    await fetchAllData(); // Refresh data setelah ditambah
+    await fetchAllData();
   }
 
   // ===================================================
@@ -239,7 +242,15 @@ class AppData extends ChangeNotifier {
     required int stock,
     required int minimumStock,
   }) async {
-    final medicine = Medicine(
+    // Cari data obat yang sudah ada
+    final existingMedicine = getMedicineById(id);
+
+    if (existingMedicine == null) {
+      throw Exception('Data obat tidak ditemukan.');
+    }
+
+    // Pertahankan status aktif/nonaktif saat diedit
+    final updatedMedicine = Medicine(
       id: id,
       name: name,
       type: type,
@@ -247,14 +258,15 @@ class AppData extends ChangeNotifier {
       usage: usage,
       stock: stock,
       minimumStock: minimumStock,
+      isActive: existingMedicine.isActive,
     );
 
-    await _dbService.updateMedicine(medicine);
+    await _dbService.updateMedicine(updatedMedicine);
     await fetchAllData();
   }
 
   // ===================================================
-  // FUNGSI JADWAL OBAT
+  // FUNGSI TAMBAH JADWAL OBAT
   // ===================================================
   Future<void> addMedicineSchedule({
     required int medicineId,
@@ -275,14 +287,46 @@ class AppData extends ChangeNotifier {
   }
 
   // ===================================================
+  // EDIT JADWAL OBAT
+  // ===================================================
+  Future<void> updateMedicineSchedule({
+    required int scheduleId,
+    required int medicineId,
+    required String time,
+    required String dosage,
+    required DateTime date,
+  }) async {
+    // Cari jadwal yang akan diedit
+    final existingSchedule = medicineSchedules.firstWhere(
+      (schedule) => schedule.id == scheduleId,
+      orElse: () => throw Exception('Jadwal obat tidak ditemukan.'),
+    );
+
+    // Pertahankan status konsumsi obat sebelumnya
+    final updatedSchedule = MedicineSchedule(
+      id: existingSchedule.id,
+      medicineId: medicineId,
+      time: time,
+      dosage: dosage,
+      date: date,
+      isTaken: existingSchedule.isTaken,
+    );
+
+    await _dbService.updateSchedule(updatedSchedule);
+    await fetchAllData();
+  }
+
+  // ===================================================
   // KONFIRMASI KONSUMSI OBAT + UPDATE STOK
   // ===================================================
   Future<void> toggleMedicineTaken(int scheduleId) async {
     final scheduleIndex = medicineSchedules.indexWhere(
-      (s) => s.id == scheduleId,
+      (schedule) => schedule.id == scheduleId,
     );
 
-    if (scheduleIndex == -1) return;
+    if (scheduleIndex == -1) {
+      throw Exception('Jadwal obat tidak ditemukan.');
+    }
 
     final schedule = medicineSchedules[scheduleIndex];
 
@@ -295,38 +339,46 @@ class AppData extends ChangeNotifier {
     final oldStatus = schedule.isTaken;
     final newStatus = !oldStatus;
 
-    // Untuk versi awal, setiap jadwal dianggap mengonsumsi
-    // 1 unit stok (tablet, kapsul, atau unit).
+    // Untuk versi awal, satu jadwal mengonsumsi satu unit stok
     const int quantity = 1;
 
+    // Periksa stok jika obat akan dikonsumsi
     if (newStatus && medicine.stock < quantity) {
       throw Exception('Stok obat tidak mencukupi.');
     }
 
-    // Update status dan stok secara optimistis di UI.
-    schedule.isTaken = newStatus;
+    // Simpan stok lama untuk rollback jika database gagal
+    final oldStock = medicine.stock;
+    final newStock = oldStock + (newStatus ? -quantity : quantity);
 
-    medicine.stock += newStatus ? -quantity : quantity;
+    // Update tampilan secara optimistis
+    schedule.isTaken = newStatus;
+    medicine.stock = newStock;
 
     notifyListeners();
 
     try {
-      await _dbService.updateScheduleStatus(scheduleId, newStatus);
+      // Update stok terlebih dahulu
+      await _dbService.updateMedicineStock(medicine.id, newStock);
 
-      await _dbService.updateMedicineStock(medicine.id, medicine.stock);
+      // Update status jadwal
+      await _dbService.updateScheduleStatus(scheduleId, newStatus);
     } catch (e) {
-      // Kembalikan data UI jika database gagal.
+      // Rollback tampilan jika proses database gagal
       schedule.isTaken = oldStatus;
-      medicine.stock += oldStatus ? quantity : -quantity;
+      medicine.stock = oldStock;
 
       notifyListeners();
+
+      // Refresh data dari database untuk menjaga konsistensi
+      await fetchAllData();
 
       rethrow;
     }
   }
 
   // ===================================================
-  // FUNGSI JADWAL KONTROL
+  // FUNGSI TAMBAH JADWAL KONTROL
   // ===================================================
   Future<void> addAppointment({
     required String doctor,

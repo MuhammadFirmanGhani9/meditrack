@@ -192,11 +192,8 @@ class _JadwalPageState extends State<JadwalPage> {
                         }
 
                         return _buildMedicineCard(
-                          scheduleId: schedule.id,
-                          time: schedule.time,
+                          schedule: schedule,
                           name: medicine.name,
-                          dosage: schedule.dosage,
-                          isTaken: schedule.isTaken,
                         );
                       },
                     ),
@@ -330,12 +327,12 @@ class _JadwalPageState extends State<JadwalPage> {
   // ===================================================
 
   Widget _buildMedicineCard({
-    required int scheduleId,
-    required String time,
+    required MedicineSchedule schedule,
     required String name,
-    required String dosage,
-    required bool isTaken,
   }) {
+    final time = schedule.time;
+    final dosage = schedule.dosage;
+    final isTaken = schedule.isTaken;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       child: Row(
@@ -356,83 +353,103 @@ class _JadwalPageState extends State<JadwalPage> {
           ),
 
           Expanded(
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.grey.shade200),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withAlpha(8),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE8F5F2),
-                      borderRadius: BorderRadius.circular(11),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => _openEditMedicineSchedule(schedule),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.grey.shade200),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withAlpha(8),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
                     ),
-                    child: const Icon(
-                      Icons.medication_outlined,
-                      color: primaryColor,
-                      size: 24,
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE8F5F2),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: const Icon(
+                        Icons.medication_outlined,
+                        color: primaryColor,
+                        size: 24,
+                      ),
                     ),
-                  ),
 
-                  const SizedBox(width: 10),
+                    const SizedBox(width: 10),
 
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          dosage,
-                          style: TextStyle(
-                            color: Colors.grey[600],
-                            fontSize: 12,
+                          const SizedBox(height: 4),
+                          Text(
+                            dosage,
+                            style: TextStyle(
+                              color: Colors.grey[600],
+                              fontSize: 12,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
 
-                  IconButton(
-                    onPressed: () {
-                      AppData.instance.toggleMedicineTaken(scheduleId);
-                    },
-                    icon: Icon(
-                      isTaken
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      color: isTaken ? primaryColor : Colors.grey[400],
-                      size: 24,
+                    IconButton(
+                      onPressed: () {
+                        AppData.instance.toggleMedicineTaken(schedule.id);
+                      },
+                      icon: Icon(
+                        isTaken
+                            ? Icons.check_circle
+                            : Icons.radio_button_unchecked,
+                        color: isTaken ? primaryColor : Colors.grey[400],
+                        size: 24,
+                      ),
+                      tooltip: isTaken
+                          ? 'Batalkan konfirmasi'
+                          : 'Konfirmasi konsumsi',
                     ),
-                    tooltip: isTaken
-                        ? 'Batalkan konfirmasi'
-                        : 'Konfirmasi konsumsi',
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _openEditMedicineSchedule(MedicineSchedule schedule) async {
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => TambahJadwalObatPage(
+          selectedDate: _selectedDate,
+          schedule: schedule,
+        ),
+      ),
+    );
+
+    if (result == true && mounted) {
+      setState(() {});
+    }
   }
 
   // ===================================================
@@ -744,8 +761,13 @@ class _JadwalPageState extends State<JadwalPage> {
 
 class TambahJadwalObatPage extends StatefulWidget {
   final DateTime selectedDate;
+  final MedicineSchedule? schedule;
 
-  const TambahJadwalObatPage({super.key, required this.selectedDate});
+  const TambahJadwalObatPage({
+    super.key,
+    required this.selectedDate,
+    this.schedule,
+  });
 
   @override
   State<TambahJadwalObatPage> createState() => _TambahJadwalObatPageState();
@@ -765,13 +787,17 @@ class _TambahJadwalObatPageState extends State<TambahJadwalObatPage> {
   void initState() {
     super.initState();
 
-    _selectedDate = widget.selectedDate;
+    _selectedDate = widget.schedule?.date ?? widget.selectedDate;
 
     final medicines = AppData.instance.medicines
         .where((medicine) => medicine.isActive)
         .toList();
 
-    if (medicines.isNotEmpty) {
+    if (widget.schedule != null) {
+      _selectedMedicineId = widget.schedule!.medicineId;
+      _dosageController.text = widget.schedule!.dosage;
+      _selectedTime = _parseTime(widget.schedule!.time);
+    } else if (medicines.isNotEmpty) {
       _selectedMedicineId = medicines.first.id;
       _dosageController.text = medicines.first.dosage;
     }
@@ -791,8 +817,8 @@ class _TambahJadwalObatPageState extends State<TambahJadwalObatPage> {
 
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: const CustomPageTitle(
-        title: 'Tambah Jadwal',
+      appBar: CustomPageTitle(
+        title: widget.schedule == null ? 'Tambah Jadwal' : 'Edit Jadwal',
         showBackButton: true,
       ),
       body: PageBody(
@@ -998,17 +1024,54 @@ class _TambahJadwalObatPageState extends State<TambahJadwalObatPage> {
         '${_selectedTime!.hour.toString().padLeft(2, '0')}:'
         '${_selectedTime!.minute.toString().padLeft(2, '0')}';
 
-    // Menunggu data benar-benar masuk ke database sebelum layar ditutup
-    await AppData.instance.addMedicineSchedule(
-      medicineId: _selectedMedicineId!,
-      time: time,
-      dosage: _dosageController.text.trim(),
-      date: _selectedDate!,
-    );
+    try {
+      if (widget.schedule == null) {
+        // Tambah jadwal baru.
+        await AppData.instance.addMedicineSchedule(
+          medicineId: _selectedMedicineId!,
+          time: time,
+          dosage: _dosageController.text.trim(),
+          date: _selectedDate!,
+        );
+      } else {
+        // Edit jadwal yang sudah ada.
+        // AppData perlu menyediakan updateMedicineSchedule().
+        await AppData.instance.updateMedicineSchedule(
+          scheduleId: widget.schedule!.id,
+          medicineId: _selectedMedicineId!,
+          time: time,
+          dosage: _dosageController.text.trim(),
+          date: _selectedDate!,
+        );
+      }
 
-    if (mounted) {
-      Navigator.pop(context, true);
+      if (mounted) {
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Jadwal gagal disimpan: $e')));
+      }
     }
+  }
+
+  TimeOfDay? _parseTime(String value) {
+    final parts = value.split(':');
+    if (parts.length != 2) return null;
+
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null ||
+        minute == null ||
+        hour < 0 ||
+        hour > 23 ||
+        minute < 0 ||
+        minute > 59) {
+      return null;
+    }
+
+    return TimeOfDay(hour: hour, minute: minute);
   }
 
   // ---------------------------------------------------
